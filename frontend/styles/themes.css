@@ -32,7 +32,7 @@ body {
 }
 
 .board__square__highlight.capture {
-    background-color: rgba(215, 58, 18, 0.2);
+    background-color: rgba(215, 34, 18, 0.2);
 }
 
 .board__square__highlight.selected {

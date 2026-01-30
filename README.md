@@ -5,15 +5,14 @@ This project is currently a prototype. Many chess rules and features are not yet
 
 ## Current Features
 - Turn-based system (white/black alternation)
-- King and knight movement (friendly captures currently allowed)
+- Piece movement as per chess rules (except pawn moves and check detection)
 - Web UI with clickable board
 - C++ backend server using httplib
 
 ## Planned Features (Short Term)
-- Legal move validation
-- Pawn, rook, bishop, queen move generation
 - Check and checkmate detection
-- Edge case moves like en passant and pawn promotion
+- En passant
+- Pawn promotion
 
 ## Planned (Long Term)
 - Multiplayer networking

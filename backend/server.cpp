@@ -126,9 +126,25 @@ public:
     }
 };
 
+// removes a piece from the board
+void killPiece(Game& game, int square) {
+    int piece = game.board[square];
+    game.board[square] = 7;
+    game.bitboards[piece] &= ~(bit << square);
+    game.bitboards[15] &= ~(bit << square);
+    if (isWhite(piece)) game.bitboards[14] &= ~(bit << square);
+    if (isBlack(piece)) game.bitboards[6] &= ~(bit << square);
+    game.bitboards[7] |= (bit << square);
+}
+
 // changes the board for a move from position 1 to position 2. It does NOT check if the move is valid
 void updateBoard(Game& game, int from, int to) {
     int piece = game.board[from];
+
+    int target_piece = game.board[to];
+    if (!isEmpty(target_piece)) {
+        killPiece(game, to);
+    }
 
     // updating all white, all black, and all piece bitboards
     if (isWhite(piece)) {
@@ -212,6 +228,7 @@ void debugGame(Game& game) {
     printBoard(game);
     printHighlights(game);
     cout << "State count: " << state_count << endl;
+    cout << bitboardToString(game.bitboards[15]) << endl;
     state_count ++;
 }
 
@@ -222,17 +239,39 @@ int stringToIndex(string s) {
     return (7 - rank) * 8 + file;
 }
 
-// given an array of candidate move displacements, eliminate all those outside bounds
-uint64_t movesWithinBounds(int change[][2], int move_count, int curr_cell) {
+// given an array of candidate move displacements, eliminate all those outside bounds. is_blocking is for sliding pieces
+uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr_cell, bool is_white, bool is_blocking = false) {
     uint64_t moves = 0;
     int curr_x = curr_cell % 8;
     int curr_y = curr_cell / 8;
 
+    int enemy_color;
+    if (is_white) enemy_color = 6;
+    else enemy_color = 14;
+
+    int same_color;
+    if (is_white) same_color = 14;
+    else same_color = 6;
+
     for (int i = 0; i < move_count; i++) {
         int x = change[i][0] + curr_x;
         int y = change[i][1] + curr_y;
+
         if (x >= 0 && x < COLUMNS && y >= 0 && y < ROWS) {
-            moves |= (bit << (y * COLUMNS + x));
+            uint64_t cell_mask = bit << (x + y * COLUMNS);
+
+            if (is_blocking) {
+                if (game.bitboards[15] & cell_mask) {
+                    if (game.bitboards[enemy_color] & cell_mask) {
+                        moves |= cell_mask;
+                    }
+                    break;
+                }
+            }
+            
+            if (!(game.bitboards[same_color] & cell_mask)) {
+                moves |= cell_mask; 
+            }
         }
     }
 
@@ -241,35 +280,62 @@ uint64_t movesWithinBounds(int change[][2], int move_count, int curr_cell) {
 
 // return valid pawn moves bitboard
 uint64_t validPawnMoves(Game& game, int from, bool is_white) {
-    return 0;
+    int moves[1][2] = {{0, is_white ? -1 : 1}};
+    uint64_t valid_moves = movesWithinBounds(game, moves, 1, from, is_white);
+    return valid_moves;
 }
 
 // return valid knight moves bitboard
 uint64_t validKnightMoves(Game& game, int from, bool is_white) {
     int moves[8][2] = {{-1, -2}, {1, -2}, {-2, -1}, {2, -1}, {-2, 1}, {2, 1}, {-1, 2}, {1, 2}};
-    uint64_t valid_moves = movesWithinBounds(moves, 8, from);
+    uint64_t valid_moves = movesWithinBounds(game, moves, 8, from, is_white);
     return valid_moves;
 }
 
 // return valid bishop moves bitboard
 uint64_t validBishopMoves(Game& game, int from, bool is_white) {
-    return 0;
+    int up_right_moves[7][2] = {{1, -1}, {2, -2}, {3, -3}, {4, -4}, {5, -5}, {6, -6}, {7, -7}};
+    int up_left_moves[7][2] = {{-1, -1}, {-2, -2}, {-3, -3}, {-4, -4}, {-5, -5}, {-6, -6}, {-7, -7}};
+    int down_right_moves[7][2] = {{1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5}, {6, 6}, {7, 7}};
+    int down_left_moves[7][2] = {{-1, 1}, {-2, 2}, {-3, 3}, {-4, 4}, {-5, 5}, {-6, 6}, {-7, 7}};
+
+    uint64_t valid_moves = 0;
+    valid_moves |= movesWithinBounds(game, up_right_moves, 7, from, is_white, true);
+    valid_moves |= movesWithinBounds(game, up_left_moves, 7, from, is_white, true);
+    valid_moves |= movesWithinBounds(game, down_right_moves, 7, from, is_white, true);
+    valid_moves |= movesWithinBounds(game, down_left_moves, 7, from, is_white, true);
+
+    return valid_moves;
 }
 
 // return valid rook moves bitboard
 uint64_t validRookMoves(Game& game, int from, bool is_white) {
-    return 0;
+    int up_moves[7][2] = {{0, -1}, {0, -2}, {0, -3}, {0, -4}, {0, -5}, {0, -6}, {0, -7}};
+    int down_moves[7][2] = {{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}};
+    int left_moves[7][2] = {{-1, 0}, {-2, 0}, {-3, 0}, {-4, 0}, {-5, 0}, {-6, 0}, {-7, 0}};
+    int right_moves[7][2] = {{1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}, {7, 0}};
+
+    uint64_t valid_moves = 0;
+    valid_moves |= movesWithinBounds(game, up_moves, 7, from, is_white, true);
+    valid_moves |= movesWithinBounds(game, down_moves, 7, from, is_white, true);
+    valid_moves |= movesWithinBounds(game, left_moves, 7, from, is_white, true);
+    valid_moves |= movesWithinBounds(game, right_moves, 7, from, is_white, true);
+
+    return valid_moves;
 }
 
 // return valid queen moves bitboard
 uint64_t validQueenMoves(Game& game, int from, bool is_white) {
-    return 0;
+    uint64_t diagonal_moves = validBishopMoves(game, from, is_white);
+    uint64_t straight_moves = validRookMoves(game, from, is_white);
+    uint64_t valid_moves = diagonal_moves | straight_moves;
+    return valid_moves;
 }
 
 // return valid king moves bitboard
 uint64_t validKingMoves(Game& game, int from, bool is_white) {
     int moves[8][2] = {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
-    uint64_t valid_moves = movesWithinBounds(moves, 8, from);
+    uint64_t valid_moves = movesWithinBounds(game, moves, 8, from, is_white);
     return valid_moves;
 }
 
@@ -290,6 +356,7 @@ void updateValidMoves(Game& game, int to) {
     if (p == 'k' || p == 'K') valid_moves_bitmask = validKingMoves(game, from, is_white);
 
     game.valid_moves = valid_moves_bitmask;
+    game.capture_moves = valid_moves_bitmask & game.bitboards[is_white ? 6 : 14];
 }
 
 // returns true if the square is within the user's control
@@ -305,6 +372,7 @@ void clickSquare(Game&game, string s) {
     if (game.square_selected) {
         checkAndMakeMove(game, game.selected_square, square);
         game.valid_moves = 0;
+        game.capture_moves = 0;
 
         game.selected = 0;
         game.selected_square = -1;
