@@ -1,0 +1,40 @@
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;  
+  height: 100vh;
+  background: rgb(40, 42, 45);
+  margin: 0;
+}
+
+.dark {
+    background-color: rgb(30, 42, 68);
+}
+
+.board__square.dark:hover {
+    background-color: rgba(64, 86, 134, 0.9);
+}
+
+.light {
+    background-color: rgb(76, 111, 174);
+}
+
+.board__square.light:hover {
+    background-color: rgba(55, 82, 131, 0.9);
+}
+
+.board__square__highlight.previous {
+    background-color: rgba(216, 58, 255, 0.2);
+}
+
+.board__square__highlight.freemove {
+    background-color: rgba(11, 213, 58, 0.2);
+}
+
+.board__square__highlight.capture {
+    background-color: rgba(215, 58, 18, 0.2);
+}
+
+.board__square__highlight.selected {
+    background-color: rgba(247, 215, 32, 0.2);
+}

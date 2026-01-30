@@ -1,0 +1,30 @@
+.board {
+    display: grid;
+    grid-template-columns: repeat(8, 90px);
+    grid-template-rows: repeat(8, 90px);
+}
+
+.board__square {
+    position: relative;
+    aspect-ratio: 1/1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.board__square img {
+    height: 80%;
+    width: 80%;
+}
+
+.board__square__highlight {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 100%;
+}
+
+.clickable {
+    cursor: pointer;
+}
