@@ -28,12 +28,6 @@ piece convention (intger encoding):
     15: all pieces
 */
 
-constexpr int ROWS = 8;
-constexpr int COLUMNS = 8;
-constexpr int BOARD_SIZE = 64;
-
-constexpr uint64_t bit = 1;
-
 // ----------- UTILITY FUNCTIONS FOR DECODING AND ENCODING DATA ----------
 
 // translate piece character to piece number based on aforementioned convention
@@ -75,6 +69,16 @@ char translateNumberToPiece(int i) {
     return '-';
 }
 
+uint64_t getCellmask(int square) {
+    uint64_t bit = 1;
+    return bit << square;
+}
+
+uint64_t getCellmask(int x, int y) {
+    uint64_t bit = 1;
+    return bit << (x + y * 8);
+}
+
 // convert square from chess notation to integer (0 - 63)
 int stringToIndex(string s) {
     int file = s[0] - 'a'; // a -> 0 b -> 1 ...
@@ -85,8 +89,8 @@ int stringToIndex(string s) {
 // convert bitboard to string for readability
 string bitboardToString(uint64_t bitboard) {
     string s = "";
-    for (int i = 0; i < BOARD_SIZE; i++) {
-        if (bitboard & (bit << i)) s += "1";
+    for (int i = 0; i < 64; i++) {
+        if (bitboard & getCellmask(i)) s += "1";
         else s += "0";
     }
     return s;
@@ -129,19 +133,19 @@ public:
         for (int i = 0; i < 16; i++)
             bitboards[i] = 0;
 
-        for (int i = 0; i < ROWS * COLUMNS; i++) {
+        for (int i = 0; i < 64; i++) {
             board[i] = translatePieceToNumber(STARTING_BOARD[i]);
 
             // set piece bitboard
-            bitboards[board[i]] |= (bit << i);
+            bitboards[board[i]] |= getCellmask(i);
 
             if (isBlack(board[i])) { // dark pieces
-                bitboards[6]  |= (bit << i); // black occupancy
-                bitboards[15] |= (bit << i); // all pieces
+                bitboards[6]  |= getCellmask(i); // black occupancy
+                bitboards[15] |= getCellmask(i); // all pieces
             }
             else if (isWhite(board[i])) { // light pieces
-                bitboards[14] |= (bit << i); // white occupancy
-                bitboards[15] |= (bit << i); // all pieces
+                bitboards[14] |= getCellmask(i); // white occupancy
+                bitboards[15] |= getCellmask(i); // all pieces
             }
         }
 
@@ -149,15 +153,11 @@ public:
     }
 };
 
-uint64_t getCellmask(int x, int y) {
-    return (bit << (x + y * COLUMNS));
-}
-
 // debug function - board state
 void printBoard(Game& game) {
-    for (int i = 0; i < ROWS; i++) {
-        for (int j = 0; j < COLUMNS; j++) {
-            cout << translateNumberToPiece(game.board[i * COLUMNS + j]);
+    for (int i = 0; i < 8; i++) {
+        for (int j = 0; j < 8; j++) {
+            cout << translateNumberToPiece(game.board[i * 8 + j]);
         }
         cout << endl;
     }
@@ -187,11 +187,11 @@ void debugGame(Game& game) {
 void killPiece(Game& game, int square) {
     int piece = game.board[square];
     game.board[square] = 7;
-    game.bitboards[piece] &= ~(bit << square);
-    game.bitboards[15] &= ~(bit << square);
-    if (isWhite(piece)) game.bitboards[14] &= ~(bit << square);
-    if (isBlack(piece)) game.bitboards[6] &= ~(bit << square);
-    game.bitboards[7] |= (bit << square);
+    game.bitboards[piece] &= ~getCellmask(square);
+    game.bitboards[15] &= ~getCellmask(square);
+    if (isWhite(piece)) game.bitboards[14] &= ~getCellmask(square);
+    if (isBlack(piece)) game.bitboards[6] &= ~getCellmask(square);
+    game.bitboards[7] |= getCellmask(square);
 }
 
 // changes the board for a move from position 1 to position 2. It does NOT check if the move is valid
@@ -205,27 +205,27 @@ void updateBoard(Game& game, int from, int to) {
 
     // updating all white, all black, and all piece bitboards
     if (isWhite(piece)) {
-        game.bitboards[14] &= ~(bit << from);
-        game.bitboards[14] |= (bit << to);
+        game.bitboards[14] &= ~getCellmask(from);
+        game.bitboards[14] |= getCellmask(to);
 
-        game.bitboards[15] &= ~(bit << from);
-        game.bitboards[15] |= (bit << to);
+        game.bitboards[15] &= ~getCellmask(from);
+        game.bitboards[15] |= getCellmask(to);
     }
     else if (isBlack(piece)) {
-        game.bitboards[6] &= ~(bit << from);
-        game.bitboards[6] |= (bit << to);
+        game.bitboards[6] &= ~getCellmask(from);
+        game.bitboards[6] |= getCellmask(to);
 
-        game.bitboards[15] &= ~(bit << from);
-        game.bitboards[15] |= (bit << to);
+        game.bitboards[15] &= ~getCellmask(from);
+        game.bitboards[15] |= getCellmask(to);
     }
 
     // updating the piece bitboard
-    game.bitboards[piece] &= ~(bit << from);
-    game.bitboards[piece] |= (bit << to);
+    game.bitboards[piece] &= ~getCellmask(from);
+    game.bitboards[piece] |= getCellmask(to);
 
     // updating the empty bitboard
-    game.bitboards[7] |= (bit << to);
-    game.bitboards[7] &= ~(bit << from);
+    game.bitboards[7] |= getCellmask(to);
+    game.bitboards[7] &= ~getCellmask(from);
 
     // updating the normal board
     game.board[to] = game.board[from];
@@ -252,7 +252,7 @@ uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr
         int x = change[i][0] + curr_x;
         int y = change[i][1] + curr_y;
 
-        if (x >= 0 && x < COLUMNS && y >= 0 && y < ROWS) {
+        if (x >= 0 && x < 8 && y >= 0 && y < 8) {
             uint64_t cell_mask = getCellmask(x, y);
 
             if (is_blocking) {
@@ -358,7 +358,7 @@ uint64_t validKingMoves(Game& game, int from, bool is_white) {
 
 // check if suggested move is valid, as per already computed valid moves. note that this is called ONLY after updateValidMoves
 bool validMove(Game& game, int to) {
-    return (game.valid_moves & (bit << to));
+    return (game.valid_moves & getCellmask(to));
 }
 
 // ----------- NON-BOARD RELATED GAME UPDATES ----------
@@ -373,8 +373,8 @@ void checkAndMakeMove(Game& game, int from, int to) {
     game.is_white_turn = !game.is_white_turn;
     
     game.previous_moves = 0;
-    game.previous_moves |= (bit << from);
-    game.previous_moves |= (bit << to);
+    game.previous_moves |= getCellmask(from);
+    game.previous_moves |= getCellmask(to);
 }
 
 // updates the valid moves bitboard as well as the capture moves bitboard. must be called only after square is selected
@@ -396,7 +396,6 @@ void updateValidMoves(Game& game, int to) {
     game.valid_moves = valid_moves_bitmask;
     game.capture_moves = valid_moves_bitmask & game.bitboards[is_white ? 6 : 14];
 }
-
 
 // ----------- UI-HANDLING FUNCTIONS ----------
 
@@ -433,7 +432,7 @@ void clickSquare(Game&game, string s) {
     }
 
     else if (validSelection(game, square)) {
-        game.selected |= (bit << square);
+        game.selected |= getCellmask(square);
         game.selected_square = square;
         game.square_selected = true;   
 
