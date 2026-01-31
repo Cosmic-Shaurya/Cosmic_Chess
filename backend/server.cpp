@@ -1,5 +1,4 @@
 #include <iostream>
-
 #include "httplib.h"
 
 using namespace httplib;
@@ -15,14 +14,9 @@ constexpr char STARTING_BOARD[64] = {
     'P','P','P','P','P','P','P','P',
     'R','N','B','Q','K','B','N','R'
 };
-constexpr int ROWS = 8;
-constexpr int COLUMNS = 8;
-constexpr int BOARD_SIZE = 64;
-
-constexpr uint64_t bit = 1;
 
 /*
-piece convention:
+piece convention (intger encoding):
     0-5: dark pieces (order -> pawn, knight, bishop, rook, queen, king)
     6: all dark pieces
 
@@ -33,6 +27,14 @@ piece convention:
 
     15: all pieces
 */
+
+constexpr int ROWS = 8;
+constexpr int COLUMNS = 8;
+constexpr int BOARD_SIZE = 64;
+
+constexpr uint64_t bit = 1;
+
+// ----------- UTILITY FUNCTIONS FOR DECODING AND ENCODING DATA ----------
 
 // translate piece character to piece number based on aforementioned convention
 int translatePieceToNumber(char c) {
@@ -73,6 +75,23 @@ char translateNumberToPiece(int i) {
     return '-';
 }
 
+// convert square from chess notation to integer (0 - 63)
+int stringToIndex(string s) {
+    int file = s[0] - 'a'; // a -> 0 b -> 1 ...
+    int rank = s[1] - '1'; // 1 -> 0 2 ->1 ...
+    return (7 - rank) * 8 + file;
+}
+
+// convert bitboard to string for readability
+string bitboardToString(uint64_t bitboard) {
+    string s = "";
+    for (int i = 0; i < BOARD_SIZE; i++) {
+        if (bitboard & (bit << i)) s += "1";
+        else s += "0";
+    }
+    return s;
+}
+
 // check if given piece belongs to white
 bool isWhite(int i) {
     return i >= 8;
@@ -87,6 +106,8 @@ bool isBlack(int i) {
 bool isEmpty(int i) {
     return (i == 7);
 }
+
+// ----------- GAME STRUCT AND DEBUGGING FUNCTIONS ----------
 
 // the game struct stores most of the information about the game's current state
 struct Game {
@@ -125,6 +146,36 @@ public:
         }
     }
 };
+
+// debug function - board state
+void printBoard(Game& game) {
+    for (int i = 0; i < ROWS; i++) {
+        for (int j = 0; j < COLUMNS; j++) {
+            cout << translateNumberToPiece(game.board[i * COLUMNS + j]);
+        }
+        cout << endl;
+    }
+}
+
+// debug function - highlights
+void printHighlights(Game& game) {
+    cout << bitboardToString(game.selected) << endl;
+    cout << bitboardToString(game.valid_moves) << endl;
+    cout << bitboardToString(game.capture_moves) << endl;
+    cout << bitboardToString(game.previous_moves) << endl;
+}
+
+// debug function
+void debugGame(Game& game) {
+    static int state_count = 0;
+    printBoard(game);
+    printHighlights(game);
+    cout << "State count: " << state_count << endl;
+    cout << bitboardToString(game.bitboards[15]) << endl;
+    state_count ++;
+}
+
+// ----------- BOARD UPDATE FUNCTIONS ----------
 
 // removes a piece from the board
 void killPiece(Game& game, int square) {
@@ -175,69 +226,7 @@ void updateBoard(Game& game, int from, int to) {
     game.board[from] = 7;
 }
 
-// check if suggested move is valid, as per already computed valid moves. note that this is called ONLY after updateValidMoves
-bool validMove(Game& game, int to) {
-    return (game.valid_moves & (bit << to));
-}
-
-// verify if suggested move is valid. if yes, then make said move
-void checkAndMakeMove(Game& game, int from, int to) {
-    if (!validMove(game, to)) {
-        return;
-    }
-
-    updateBoard(game, from, to);
-    game.is_white_turn = !game.is_white_turn;
-    
-    game.previous_moves = 0;
-    game.previous_moves |= (bit << from);
-    game.previous_moves |= (bit << to);
-}
-
-// convert bitboard to string for readability
-string bitboardToString(uint64_t bitboard) {
-    string s = "";
-    for (int i = 0; i < BOARD_SIZE; i++) {
-        if (bitboard & (bit << i)) s += "1";
-        else s += "0";
-    }
-    return s;
-}
-
-// debug function - board state
-void printBoard(Game& game) {
-    for (int i = 0; i < ROWS; i++) {
-        for (int j = 0; j < COLUMNS; j++) {
-            cout << translateNumberToPiece(game.board[i * COLUMNS + j]);
-        }
-        cout << endl;
-    }
-}
-
-// debug function - highlights
-void printHighlights(Game& game) {
-    cout << bitboardToString(game.selected) << endl;
-    cout << bitboardToString(game.valid_moves) << endl;
-    cout << bitboardToString(game.capture_moves) << endl;
-    cout << bitboardToString(game.previous_moves) << endl;
-}
-
-// debug function
-void debugGame(Game& game) {
-    static int state_count = 0;
-    printBoard(game);
-    printHighlights(game);
-    cout << "State count: " << state_count << endl;
-    cout << bitboardToString(game.bitboards[15]) << endl;
-    state_count ++;
-}
-
-// convert square from chess notation to integer (0 - 63)
-int stringToIndex(string s) {
-    int file = s[0] - 'a'; // a -> 0 b -> 1 ...
-    int rank = s[1] - '1'; // 1 -> 0 2 ->1 ...
-    return (7 - rank) * 8 + file;
-}
+// ----------- LEGAL MOVE CHECKING FUNCTIONS ----------
 
 // given an array of candidate move displacements, eliminate all those outside bounds. is_blocking is for sliding pieces
 uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr_cell, bool is_white, bool is_blocking = false) {
@@ -339,7 +328,28 @@ uint64_t validKingMoves(Game& game, int from, bool is_white) {
     return valid_moves;
 }
 
-// updates the valid moves bitboard. must be called only after square is selected
+// check if suggested move is valid, as per already computed valid moves. note that this is called ONLY after updateValidMoves
+bool validMove(Game& game, int to) {
+    return (game.valid_moves & (bit << to));
+}
+
+// ----------- NON-BOARD RELATED GAME UPDATES ----------
+
+// verify if suggested move is valid. if yes, then make said move
+void checkAndMakeMove(Game& game, int from, int to) {
+    if (!validMove(game, to)) {
+        return;
+    }
+
+    updateBoard(game, from, to);
+    game.is_white_turn = !game.is_white_turn;
+    
+    game.previous_moves = 0;
+    game.previous_moves |= (bit << from);
+    game.previous_moves |= (bit << to);
+}
+
+// updates the valid moves bitboard as well as the capture moves bitboard. must be called only after square is selected
 void updateValidMoves(Game& game, int to) {
     int from = game.selected_square;
     int piece = game.board[from];
@@ -359,10 +369,25 @@ void updateValidMoves(Game& game, int to) {
     game.capture_moves = valid_moves_bitmask & game.bitboards[is_white ? 6 : 14];
 }
 
+
+// ----------- UI-HANDLING FUNCTIONS ----------
+
 // returns true if the square is within the user's control
 bool validSelection(Game& game, int square) {
     int piece = game.board[square];
     return ((isWhite(piece) && game.is_white_turn) || (isBlack(piece) && !game.is_white_turn));
+}
+
+// convert highlight information to string, to be sent to client
+string encodeBoardHighlights(Game& game) {
+    string message = "";
+
+    message += bitboardToString(game.selected) + "/";
+    message += bitboardToString(game.valid_moves) + "/";
+    message += bitboardToString(game.capture_moves) + "/";
+    message += bitboardToString(game.previous_moves) + "/";
+
+    return message;
 }
 
 // responds to clicks on squares from ui. updates valid moves and selected bitboards
@@ -388,17 +413,7 @@ void clickSquare(Game&game, string s) {
     }
 }
 
-// convert highlight information to string, to be sent to client
-string encodeBoardHighlights(Game& game) {
-    string message = "";
-
-    message += bitboardToString(game.selected) + "/";
-    message += bitboardToString(game.valid_moves) + "/";
-    message += bitboardToString(game.capture_moves) + "/";
-    message += bitboardToString(game.previous_moves) + "/";
-
-    return message;
-}
+// ----------- MAIN FUNCTION; HOSTS A SERVER ----------
 
 int main() {
     Server server;

@@ -1,10 +1,10 @@
-# CosmicChess
+# Cosmic Chess
 A web-based chess game built from scratch in C++ with a JavaScript-based UI.
 The idea is to eventually build a fully functioning multiplayer game, and eventually even a custom chess engine and a bot.
 This project is currently a prototype. Many chess rules and features are not yet implemented.
 
 ## Current Features
-- Turn-based system (white/black alternation)
+- Turn-based system (white/black alternation) on a single computer
 - Piece movement as per chess rules (except pawn moves and check detection)
 - Web UI with clickable board
 - C++ backend server using httplib
