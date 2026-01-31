@@ -144,8 +144,14 @@ public:
                 bitboards[15] |= (bit << i); // all pieces
             }
         }
+
+        bitboards[7] = ~(bitboards[15]);
     }
 };
+
+uint64_t getCellmask(int x, int y) {
+    return (bit << (x + y * COLUMNS));
+}
 
 // debug function - board state
 void printBoard(Game& game) {
@@ -247,7 +253,7 @@ uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr
         int y = change[i][1] + curr_y;
 
         if (x >= 0 && x < COLUMNS && y >= 0 && y < ROWS) {
-            uint64_t cell_mask = bit << (x + y * COLUMNS);
+            uint64_t cell_mask = getCellmask(x, y);
 
             if (is_blocking) {
                 if (game.bitboards[15] & cell_mask) {
@@ -269,8 +275,30 @@ uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr
 
 // return valid pawn moves bitboard
 uint64_t validPawnMoves(Game& game, int from, bool is_white) {
-    int moves[1][2] = {{0, is_white ? -1 : 1}};
-    uint64_t valid_moves = movesWithinBounds(game, moves, 1, from, is_white);
+    // because of the relatively complex ruleset of pawns, we will not be using the movesWithinBounds function
+    int x = from % 8;
+    int y = from / 8;
+
+    int delta = is_white ? -1 : 1;
+    int enemy_color = is_white ? 6 : 14;
+    int not_moved_y = is_white ? 6 : 1;
+
+    uint64_t valid_moves = 0;
+
+    if (!(game.bitboards[15] & getCellmask(x, y + delta))) { // no piece in front
+        valid_moves |= getCellmask(x, y + delta);
+        if (y == not_moved_y && !(game.bitboards[15] & getCellmask(x, y + 2 * delta))) { // 2 space jump, only allowed on first move
+            valid_moves |= getCellmask(x, y + 2 * delta);
+        }
+    }
+
+    if (x > 0 && (game.bitboards[enemy_color] & getCellmask(x - 1, y + delta))) { // attack left
+        valid_moves |= getCellmask(x - 1, y + delta);
+    }
+    if (x < 7 && (game.bitboards[enemy_color] & getCellmask(x + 1, y + delta))) { // attack right
+        valid_moves |= getCellmask(x + 1, y + delta);
+    }
+
     return valid_moves;
 }
 
