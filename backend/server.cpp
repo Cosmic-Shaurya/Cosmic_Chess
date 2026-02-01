@@ -170,10 +170,10 @@ void printBoard(Game& game) {
 
 // debug function - highlights
 void printHighlights(Game& game) {
-    cout << bitboardToString(game.selected) << endl;
-    cout << bitboardToString(game.valid_moves) << endl;
-    cout << bitboardToString(game.capture_moves) << endl;
-    cout << bitboardToString(game.previous_moves) << endl;
+    cout << "selected: " << bitboardToString(game.selected) << endl;
+    cout << "valid moves: " << bitboardToString(game.valid_moves) << endl;
+    cout << "capture moves: " << bitboardToString(game.capture_moves) << endl;
+    cout << "previous moves: " << bitboardToString(game.previous_moves) << endl;
 }
 
 // debug function
@@ -237,6 +237,32 @@ void updateBoard(Game& game, int from, int to) {
     game.board.state[from] = 7;
 }
 
+// forcefully inserts a given piece at a given square. useful for making temporary updates
+void forceBoardPush(Game& game, int piece, int to) {
+    int removed_piece = game.board.state[to];
+    game.board.state[to] = piece;
+
+    if (piece == 7) {
+        game.board.bitboards[7] |= getCellmask(to);
+    }
+    else {
+        game.board.bitboards[piece] |= getCellmask(to);
+        game.board.bitboards[15] |= getCellmask(to);
+        if (isWhite(piece)) game.board.bitboards[14] |= getCellmask(to);
+        if (isBlack(piece)) game.board.bitboards[6] |= getCellmask(to);
+    }
+
+    if (removed_piece == 7) {
+        game.board.bitboards[7] &= ~getCellmask(to);
+    }
+    else {
+        game.board.bitboards[removed_piece] &= ~getCellmask(to);
+        game.board.bitboards[15] &= ~getCellmask(to);
+        if (isWhite(removed_piece)) game.board.bitboards[14] &= ~getCellmask(to);
+        if (isBlack(removed_piece)) game.board.bitboards[6] &= ~getCellmask(to);
+    }
+}
+
 // ----------- LEGAL MOVE CHECKING FUNCTIONS ----------
 
 // given an array of candidate move displacements, eliminate all those outside bounds. is_blocking is for sliding pieces
@@ -245,13 +271,8 @@ uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr
     int curr_x = curr_cell % 8;
     int curr_y = curr_cell / 8;
 
-    int enemy_color;
-    if (is_white) enemy_color = 6;
-    else enemy_color = 14;
-
-    int same_color;
-    if (is_white) same_color = 14;
-    else same_color = 6;
+    int enemy_color = is_white ? 6 : 14;
+    int same_color = is_white ? 14 : 6;
 
     for (int i = 0; i < move_count; i++) {
         int x = change[i][0] + curr_x;
@@ -278,7 +299,7 @@ uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr
     return moves;
 }
 
-// return valid pawn moves bitboard
+// return valid pawn moves bitboard, does not account for check detection
 uint64_t validPawnMoves(Game& game, int from, bool is_white) {
     // because of the relatively complex ruleset of pawns, we will not be using the movesWithinBounds function
     int x = from % 8;
@@ -307,14 +328,14 @@ uint64_t validPawnMoves(Game& game, int from, bool is_white) {
     return valid_moves;
 }
 
-// return valid knight moves bitboard
+// return valid knight moves bitboard, does not account for check detection
 uint64_t validKnightMoves(Game& game, int from, bool is_white) {
     int moves[8][2] = {{-1, -2}, {1, -2}, {-2, -1}, {2, -1}, {-2, 1}, {2, 1}, {-1, 2}, {1, 2}};
     uint64_t valid_moves = movesWithinBounds(game, moves, 8, from, is_white);
     return valid_moves;
 }
 
-// return valid bishop moves bitboard
+// return valid bishop moves bitboard, does not account for check detection
 uint64_t validBishopMoves(Game& game, int from, bool is_white) {
     int up_right_moves[7][2] = {{1, -1}, {2, -2}, {3, -3}, {4, -4}, {5, -5}, {6, -6}, {7, -7}};
     int up_left_moves[7][2] = {{-1, -1}, {-2, -2}, {-3, -3}, {-4, -4}, {-5, -5}, {-6, -6}, {-7, -7}};
@@ -330,7 +351,7 @@ uint64_t validBishopMoves(Game& game, int from, bool is_white) {
     return valid_moves;
 }
 
-// return valid rook moves bitboard
+// return valid rook moves bitboard, does not account for check detection
 uint64_t validRookMoves(Game& game, int from, bool is_white) {
     int up_moves[7][2] = {{0, -1}, {0, -2}, {0, -3}, {0, -4}, {0, -5}, {0, -6}, {0, -7}};
     int down_moves[7][2] = {{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}};
@@ -346,7 +367,7 @@ uint64_t validRookMoves(Game& game, int from, bool is_white) {
     return valid_moves;
 }
 
-// return valid queen moves bitboard
+// return valid queen moves bitboard, does not account for check detection
 uint64_t validQueenMoves(Game& game, int from, bool is_white) {
     uint64_t diagonal_moves = validBishopMoves(game, from, is_white);
     uint64_t straight_moves = validRookMoves(game, from, is_white);
@@ -354,10 +375,63 @@ uint64_t validQueenMoves(Game& game, int from, bool is_white) {
     return valid_moves;
 }
 
-// return valid king moves bitboard
+// return valid king moves bitboard, does not account for check detection
 uint64_t validKingMoves(Game& game, int from, bool is_white) {
     int moves[8][2] = {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
     uint64_t valid_moves = movesWithinBounds(game, moves, 8, from, is_white);
+    return valid_moves;
+}
+
+// checks whether a single move puts the king in danger or not, with updated board from kingSafeMoves function
+uint64_t kingSafeMove(Game& game, int king_square, bool is_white) {
+    int enemy_base = is_white ? 0 : 8;
+
+    if (validPawnMoves(game, king_square, is_white) & game.board.bitboards[enemy_base]) return false; 
+    #warning "This line will likely fail once en passant is added"
+
+    if (validKnightMoves(game, king_square, is_white) & game.board.bitboards[enemy_base + 1]) return false;
+    if (validBishopMoves(game, king_square, is_white) & game.board.bitboards[enemy_base + 2]) return false;
+    if (validRookMoves(game, king_square, is_white) & game.board.bitboards[enemy_base + 3]) return false;
+    if (validQueenMoves(game, king_square, is_white) & game.board.bitboards[enemy_base + 4]) return false;
+    if (validKingMoves(game, king_square, is_white) & game.board.bitboards[enemy_base + 5]) return false;
+
+    return true;
+}
+
+// given a bitmask of valid moves, removes those that put the king in danger.
+// note that the board is temporarily updated, and reverted to its original state if move is invalid
+uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white) {
+    int enemy_color = is_white ? 6 : 14;
+    int same_color = is_white ? 14 : 6;
+
+    int from_piece = game.board.state[from];
+    int king_square = 0;
+    int new_king_square = 0;
+    while (!(game.board.bitboards[same_color-1] & getCellmask(king_square))) king_square ++;
+    
+    cout << "King square: " << king_square << endl;
+
+    for (int move_idx = 0; move_idx < 64; move_idx++) {
+        if (valid_moves & getCellmask(move_idx)) {
+            int target_piece = game.board.state[move_idx];
+
+            forceBoardPush(game, from_piece, move_idx);
+            forceBoardPush(game, 7, from);
+
+            if (from_piece == 6 || from_piece == 14) new_king_square = move_idx;
+            else new_king_square = king_square;
+
+            if (!(kingSafeMove(game, new_king_square, is_white))) {
+                valid_moves &= ~getCellmask(move_idx);
+            }   
+
+            forceBoardPush(game, target_piece, move_idx);
+            forceBoardPush(game, from_piece, from);
+        }
+    }
+
+    cout << "Walid moves: " << bitboardToString(valid_moves) << endl;
+    
     return valid_moves;
 }
 
@@ -389,15 +463,17 @@ void updateValidMoves(Game& game, int to) {
 
     char p = translateNumberToPiece(piece);
     bool is_white = isWhite(piece);
-    uint64_t valid_moves_bitmask;
+    uint64_t valid_moves_bitmask_without_check_detection;
 
-    if (p == 'p' || p == 'P') valid_moves_bitmask = validPawnMoves(game, from, is_white);
-    if (p == 'n' || p == 'N') valid_moves_bitmask = validKnightMoves(game, from, is_white);
-    if (p == 'b' || p == 'B') valid_moves_bitmask = validBishopMoves(game, from, is_white);
-    if (p == 'r' || p == 'R') valid_moves_bitmask = validRookMoves(game, from, is_white);
-    if (p == 'q' || p == 'Q') valid_moves_bitmask = validQueenMoves(game, from, is_white);
-    if (p == 'k' || p == 'K') valid_moves_bitmask = validKingMoves(game, from, is_white);
+    if (p == 'p' || p == 'P') valid_moves_bitmask_without_check_detection = validPawnMoves(game, from, is_white);
+    if (p == 'n' || p == 'N') valid_moves_bitmask_without_check_detection = validKnightMoves(game, from, is_white);
+    if (p == 'b' || p == 'B') valid_moves_bitmask_without_check_detection = validBishopMoves(game, from, is_white);
+    if (p == 'r' || p == 'R') valid_moves_bitmask_without_check_detection = validRookMoves(game, from, is_white);
+    if (p == 'q' || p == 'Q') valid_moves_bitmask_without_check_detection = validQueenMoves(game, from, is_white);
+    if (p == 'k' || p == 'K') valid_moves_bitmask_without_check_detection = validKingMoves(game, from, is_white);
 
+    uint64_t valid_moves_bitmask = kingSafeMoves(game, from, valid_moves_bitmask_without_check_detection, is_white);
+    cout << "Valid moves in update: " << bitboardToString(valid_moves_bitmask) << endl;
     game.valid_moves = valid_moves_bitmask;
     game.capture_moves = valid_moves_bitmask & game.board.bitboards[is_white ? 6 : 14];
 }
