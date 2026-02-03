@@ -4,7 +4,9 @@
 using namespace httplib;
 using namespace std;
 
-constexpr char STARTING_BOARD[64] = {
+// --------------------- CONSTANTS ---------------------
+
+const char STARTING_BOARD[64] = {
     'r','n','b','q','k','b','n','r',
     'p','p','p','p','p','p','p','p',
     '-','-','-','-','-','-','-','-',
@@ -15,57 +17,67 @@ constexpr char STARTING_BOARD[64] = {
     'R','N','B','Q','K','B','N','R'
 };
 
-/*
-piece convention (intger encoding):
-    0-5: dark pieces (order -> pawn, knight, bishop, rook, queen, king)
-    6: all dark pieces
+// piece convention:
+const int BLACK_PAWN = 0;
+const int BLACK_KNIGHT = 1;
+const int BLACK_BISHOP = 2;
+const int BLACK_ROOK = 3;
+const int BLACK_QUEEN = 4;
+const int BLACK_KING = 5;
+const int BLACK = 6;
 
-    7: empty space
+const int EMPTY = 7;
 
-    8-13: light pieces (order -> pawn, knight, bishop, rook, queen, king)
-    14: all light pieces
+const int WHITE_PAWN = 8;
+const int WHITE_KNIGHT = 9;
+const int WHITE_BISHOP = 10;
+const int WHITE_ROOK = 11;
+const int WHITE_QUEEN = 12;
+const int WHITE_KING = 13;
+const int WHITE = 14;
 
-    15: all pieces
-*/
+const int ALL_PIECES = 15;
 
 // ----------- UTILITY FUNCTIONS FOR DECODING AND ENCODING DATA ----------
 
 // translate piece character to piece number based on aforementioned convention
 int translatePieceToNumber(char c) {
     // black pieces
-    if (c == 'p') return 0;
-    if (c == 'n') return 1;
-    if (c == 'b') return 2;
-    if (c == 'r') return 3;
-    if (c == 'q') return 4;
-    if (c == 'k') return 5;
+    if (c == 'p') return BLACK_PAWN;
+    if (c == 'n') return BLACK_KNIGHT;
+    if (c == 'b') return BLACK_BISHOP;
+    if (c == 'r') return BLACK_ROOK;
+    if (c == 'q') return BLACK_QUEEN;
+    if (c == 'k') return BLACK_KING;
 
     // white pieces
-    if (c == 'P') return 8;
-    if (c == 'N') return 9;
-    if (c == 'B') return 10;
-    if (c == 'R') return 11;
-    if (c == 'Q') return 12;
-    if (c == 'K') return 13;
+    if (c == 'P') return WHITE_PAWN;
+    if (c == 'N') return WHITE_KNIGHT;
+    if (c == 'B') return WHITE_BISHOP;
+    if (c == 'R') return WHITE_ROOK;
+    if (c == 'Q') return WHITE_QUEEN;
+    if (c == 'K') return WHITE_KING;
     
     // empty space
-    return 7;
+    return EMPTY;
 }
 
 // translate piece number to piece character based on aforementioned convention
 char translateNumberToPiece(int i) {
-    if (i == 0) return 'p';
-    if (i == 1) return 'n';
-    if (i == 2) return 'b';
-    if (i == 3) return 'r';
-    if (i == 4) return 'q';
-    if (i == 5) return 'k';
-    if (i == 8) return 'P';
-    if (i == 9) return 'N';
-    if (i == 10) return 'B';
-    if (i == 11) return 'R';
-    if (i == 12) return 'Q';
-    if (i == 13) return 'K';
+    if (i == BLACK_PAWN) return 'p';
+    if (i == BLACK_KNIGHT) return 'n';
+    if (i == BLACK_BISHOP) return 'b';
+    if (i == BLACK_ROOK) return 'r';
+    if (i == BLACK_QUEEN) return 'q';
+    if (i == BLACK_KING) return 'k';
+
+    if (i == WHITE_PAWN) return 'P';
+    if (i == WHITE_KNIGHT) return 'N';
+    if (i == WHITE_BISHOP) return 'B';
+    if (i == WHITE_ROOK) return 'R';
+    if (i == WHITE_QUEEN) return 'Q';
+    if (i == WHITE_KING) return 'K';
+    
     return '-';
 }
 
