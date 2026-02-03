@@ -252,26 +252,28 @@ void updateBoard(Game& game, int from, int to) {
 // forcefully inserts a given piece at a given square. useful for making temporary updates
 void forceBoardPush(Game& game, int piece, int to) {
     int removed_piece = game.board.state[to];
+    if (piece == removed_piece) return;
+
     game.board.state[to] = piece;
 
-    if (piece == 7) {
-        game.board.bitboards[7] |= getCellmask(to);
-    }
-    else {
-        game.board.bitboards[piece] |= getCellmask(to);
-        game.board.bitboards[15] |= getCellmask(to);
-        if (isWhite(piece)) game.board.bitboards[14] |= getCellmask(to);
-        if (isBlack(piece)) game.board.bitboards[6] |= getCellmask(to);
-    }
-
-    if (removed_piece == 7) {
-        game.board.bitboards[7] &= ~getCellmask(to);
+    if (removed_piece == EMPTY) {
+        game.board.bitboards[EMPTY] &= ~getCellmask(to);
     }
     else {
         game.board.bitboards[removed_piece] &= ~getCellmask(to);
-        game.board.bitboards[15] &= ~getCellmask(to);
-        if (isWhite(removed_piece)) game.board.bitboards[14] &= ~getCellmask(to);
-        if (isBlack(removed_piece)) game.board.bitboards[6] &= ~getCellmask(to);
+        game.board.bitboards[ALL_PIECES] &= ~getCellmask(to);
+        if (isWhite(removed_piece)) game.board.bitboards[WHITE] &= ~getCellmask(to);
+        if (isBlack(removed_piece)) game.board.bitboards[BLACK] &= ~getCellmask(to);
+    }
+
+    if (piece == EMPTY) {
+        game.board.bitboards[EMPTY] |= getCellmask(to);
+    }
+    else {
+        game.board.bitboards[piece] |= getCellmask(to);
+        game.board.bitboards[ALL_PIECES] |= getCellmask(to);
+        if (isWhite(piece)) game.board.bitboards[WHITE] |= getCellmask(to);
+        if (isBlack(piece)) game.board.bitboards[BLACK] |= getCellmask(to);
     }
 }
 
@@ -523,7 +525,7 @@ void clickSquare(Game&game, string s) {
     else if (validSelection(game, square)) {
         game.selected |= getCellmask(square);
         game.selected_square = square;
-        game.square_selected = true;   
+        game.square_selected = true;
 
         updateValidMoves(game, square);
     }
