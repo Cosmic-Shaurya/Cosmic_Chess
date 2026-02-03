@@ -405,11 +405,10 @@ uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white
     int same_color = is_white ? 14 : 6;
 
     int from_piece = game.board.state[from];
-    int king_square = 0;
-    int new_king_square = 0;
-    while (!(game.board.bitboards[same_color-1] & getCellmask(king_square))) king_square ++;
-    
-    cout << "King square: " << king_square << endl;
+
+    int curr_king_square = 0;
+    while (!(game.board.bitboards[same_color-1] & getCellmask(curr_king_square))) curr_king_square ++;
+    int new_king_square;
 
     for (int move_idx = 0; move_idx < 64; move_idx++) {
         if (valid_moves & getCellmask(move_idx)) {
@@ -418,8 +417,8 @@ uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white
             forceBoardPush(game, from_piece, move_idx);
             forceBoardPush(game, 7, from);
 
-            if (from_piece == 6 || from_piece == 14) new_king_square = move_idx;
-            else new_king_square = king_square;
+            if (from_piece == 5 || from_piece == 13) new_king_square = move_idx;
+            else new_king_square = curr_king_square;
 
             if (!(kingSafeMove(game, new_king_square, is_white))) {
                 valid_moves &= ~getCellmask(move_idx);
@@ -429,8 +428,6 @@ uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white
             forceBoardPush(game, from_piece, from);
         }
     }
-
-    cout << "Walid moves: " << bitboardToString(valid_moves) << endl;
     
     return valid_moves;
 }
@@ -473,7 +470,6 @@ void updateValidMoves(Game& game, int to) {
     if (p == 'k' || p == 'K') valid_moves_bitmask_without_check_detection = validKingMoves(game, from, is_white);
 
     uint64_t valid_moves_bitmask = kingSafeMoves(game, from, valid_moves_bitmask_without_check_detection, is_white);
-    cout << "Valid moves in update: " << bitboardToString(valid_moves_bitmask) << endl;
     game.valid_moves = valid_moves_bitmask;
     game.capture_moves = valid_moves_bitmask & game.board.bitboards[is_white ? 6 : 14];
 }
