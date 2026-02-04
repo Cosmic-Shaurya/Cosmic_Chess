@@ -17,7 +17,9 @@ const char STARTING_BOARD[64] = {
     'R','N','B','Q','K','B','N','R'
 };
 
-// piece convention:
+/* piece convention is described below 
+   ensure that EMPTY = 7, black pieces are below and 7 and white pieces are above 7 (always)
+*/
 const int BLACK_PAWN = 0;
 const int BLACK_KNIGHT = 1;
 const int BLACK_BISHOP = 2;
@@ -120,7 +122,7 @@ bool isBlack(int i) {
 
 // check if given piece corresponds to an empty space
 bool isEmpty(int i) {
-    return (i == 7);
+    return i == EMPTY;
 }
 
 // ----------- GAME STRUCT AND DEBUGGING FUNCTIONS ----------
@@ -157,16 +159,16 @@ public:
             board.bitboards[board.state[i]] |= getCellmask(i);
 
             if (isBlack(board.state[i])) { // dark pieces
-                board.bitboards[6]  |= getCellmask(i); // black occupancy
-                board.bitboards[15] |= getCellmask(i); // all pieces
+                board.bitboards[BLACK]  |= getCellmask(i); // black occupancy
+                board.bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
             }
             else if (isWhite(board.state[i])) { // light pieces
-                board.bitboards[14] |= getCellmask(i); // white occupancy
-                board.bitboards[15] |= getCellmask(i); // all pieces
+                board.bitboards[WHITE] |= getCellmask(i); // white occupancy
+                board.bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
             }
         }
 
-        board.bitboards[7] = ~(board.bitboards[15]);
+        board.bitboards[EMPTY] = ~(board.bitboards[ALL_PIECES]);
     }
 };
 
@@ -194,7 +196,7 @@ void debugGame(Game& game) {
     printBoard(game);
     printHighlights(game);
     cout << "State count: " << state_count << endl;
-    cout << bitboardToString(game.board.bitboards[15]) << endl;
+    cout << bitboardToString(game.board.bitboards[ALL_PIECES]) << endl;
     state_count ++;
 }
 
@@ -203,12 +205,12 @@ void debugGame(Game& game) {
 // removes a piece from the board
 void killPiece(Game& game, int square) {
     int piece = game.board.state[square];
-    game.board.state[square] = 7;
+    game.board.state[square] = EMPTY;
     game.board.bitboards[piece] &= ~getCellmask(square);
-    game.board.bitboards[15] &= ~getCellmask(square);
-    if (isWhite(piece)) game.board.bitboards[14] &= ~getCellmask(square);
-    if (isBlack(piece)) game.board.bitboards[6] &= ~getCellmask(square);
-    game.board.bitboards[7] |= getCellmask(square);
+    game.board.bitboards[ALL_PIECES] &= ~getCellmask(square);
+    if (isWhite(piece)) game.board.bitboards[WHITE] &= ~getCellmask(square);
+    if (isBlack(piece)) game.board.bitboards[BLACK] &= ~getCellmask(square);
+    game.board.bitboards[EMPTY] |= getCellmask(square);
 }
 
 // changes the board for a move from position 1 to position 2. It does NOT check if the move is valid
@@ -222,18 +224,18 @@ void updateBoard(Game& game, int from, int to) {
 
     // updating all white, all black, and all piece bitboards
     if (isWhite(piece)) {
-        game.board.bitboards[14] &= ~getCellmask(from);
-        game.board.bitboards[14] |= getCellmask(to);
+        game.board.bitboards[WHITE] &= ~getCellmask(from);
+        game.board.bitboards[WHITE] |= getCellmask(to);
 
-        game.board.bitboards[15] &= ~getCellmask(from);
-        game.board.bitboards[15] |= getCellmask(to);
+        game.board.bitboards[ALL_PIECES] &= ~getCellmask(from);
+        game.board.bitboards[ALL_PIECES] |= getCellmask(to);
     }
     else if (isBlack(piece)) {
-        game.board.bitboards[6] &= ~getCellmask(from);
-        game.board.bitboards[6] |= getCellmask(to);
+        game.board.bitboards[BLACK] &= ~getCellmask(from);
+        game.board.bitboards[BLACK] |= getCellmask(to);
 
-        game.board.bitboards[15] &= ~getCellmask(from);
-        game.board.bitboards[15] |= getCellmask(to);
+        game.board.bitboards[ALL_PIECES] &= ~getCellmask(from);
+        game.board.bitboards[ALL_PIECES] |= getCellmask(to);
     }
 
     // updating the piece bitboard
@@ -241,12 +243,12 @@ void updateBoard(Game& game, int from, int to) {
     game.board.bitboards[piece] |= getCellmask(to);
 
     // updating the empty bitboard
-    game.board.bitboards[7] |= getCellmask(to);
-    game.board.bitboards[7] &= ~getCellmask(from);
+    game.board.bitboards[EMPTY] |= getCellmask(to);
+    game.board.bitboards[EMPTY] &= ~getCellmask(from);
 
     // updating the normal board
     game.board.state[to] = game.board.state[from];
-    game.board.state[from] = 7;
+    game.board.state[from] = EMPTY;
 }
 
 // forcefully inserts a given piece at a given square. useful for making temporary updates
@@ -285,8 +287,8 @@ uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr
     int curr_x = curr_cell % 8;
     int curr_y = curr_cell / 8;
 
-    int enemy_color = is_white ? 6 : 14;
-    int same_color = is_white ? 14 : 6;
+    int enemy_color = is_white ? BLACK : WHITE;
+    int same_color = is_white ? WHITE : BLACK;
 
     for (int i = 0; i < move_count; i++) {
         int x = change[i][0] + curr_x;
@@ -296,7 +298,7 @@ uint64_t movesWithinBounds(Game& game, int change[][2], int move_count, int curr
             uint64_t cell_mask = getCellmask(x, y);
 
             if (is_blocking) {
-                if (game.board.bitboards[15] & cell_mask) {
+                if (game.board.bitboards[ALL_PIECES] & cell_mask) {
                     if (game.board.bitboards[enemy_color] & cell_mask) {
                         moves |= cell_mask;
                     }
@@ -320,14 +322,14 @@ uint64_t validPawnMoves(Game& game, int from, bool is_white) {
     int y = from / 8;
 
     int delta = is_white ? -1 : 1;
-    int enemy_color = is_white ? 6 : 14;
+    int enemy_color = is_white ? BLACK : WHITE;
     int not_moved_y = is_white ? 6 : 1;
 
     uint64_t valid_moves = 0;
 
-    if (!(game.board.bitboards[15] & getCellmask(x, y + delta))) { // no piece in front
+    if (!(game.board.bitboards[ALL_PIECES] & getCellmask(x, y + delta))) { // no piece in front
         valid_moves |= getCellmask(x, y + delta);
-        if (y == not_moved_y && !(game.board.bitboards[15] & getCellmask(x, y + 2 * delta))) { // 2 space jump, only allowed on first move
+        if (y == not_moved_y && !(game.board.bitboards[ALL_PIECES] & getCellmask(x, y + 2 * delta))) { // 2 space jump, only allowed on first move
             valid_moves |= getCellmask(x, y + 2 * delta);
         }
     }
@@ -398,7 +400,7 @@ uint64_t validKingMoves(Game& game, int from, bool is_white) {
 
 // checks whether a single move puts the king in danger or not, with updated board from kingSafeMoves function
 uint64_t kingSafeMove(Game& game, int king_square, bool is_white) {
-    int enemy_base = is_white ? 0 : 8;
+    int enemy_base = is_white ? BLACK_PAWN : WHITE_PAWN;
 
     if (validPawnMoves(game, king_square, is_white) & game.board.bitboards[enemy_base]) return false; 
     #warning "This line will likely fail once en passant is added"
@@ -415,8 +417,8 @@ uint64_t kingSafeMove(Game& game, int king_square, bool is_white) {
 // given a bitmask of valid moves, removes those that put the king in danger.
 // note that the board is temporarily updated, and reverted to its original state if move is invalid
 uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white) {
-    int enemy_color = is_white ? 6 : 14;
-    int same_color = is_white ? 14 : 6;
+    int enemy_color = is_white ? BLACK : WHITE;
+    int same_color = is_white ? WHITE : BLACK;
 
     int from_piece = game.board.state[from];
 
@@ -429,7 +431,7 @@ uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white
             int target_piece = game.board.state[move_idx];
 
             forceBoardPush(game, from_piece, move_idx);
-            forceBoardPush(game, 7, from);
+            forceBoardPush(game, EMPTY, from);
 
             if (from_piece == 5 || from_piece == 13) new_king_square = move_idx;
             else new_king_square = curr_king_square;
@@ -485,7 +487,7 @@ void updateValidMoves(Game& game, int to) {
 
     uint64_t valid_moves_bitmask = kingSafeMoves(game, from, valid_moves_bitmask_without_check_detection, is_white);
     game.valid_moves = valid_moves_bitmask;
-    game.capture_moves = valid_moves_bitmask & game.board.bitboards[is_white ? 6 : 14];
+    game.capture_moves = valid_moves_bitmask & game.board.bitboards[is_white ? BLACK : WHITE];
 }
 
 // ----------- UI-HANDLING FUNCTIONS ----------
