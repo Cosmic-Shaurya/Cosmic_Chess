@@ -5,14 +5,15 @@ This project is currently a prototype. Many chess rules and features are not yet
 
 ## Current Features
 - Turn-based system (white/black alternation) on a single computer
-- Piece movement as per chess rules (except pawn promotion, en passant and check detection)
+- Piece movement as per chess rules, along with check detection (though en passant, pawn promotion and castling are not yet added)
 - Web UI with clickable board
 - C++ backend server using httplib
 
 ## Planned Features (Short Term)
-- Check and checkmate detection
 - En passant
 - Pawn promotion
+- Castling
+- Checkmate and game over indication
 
 ## Planned (Long Term)
 - Multiplayer networking

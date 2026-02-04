@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented here.
 
+## [0.1.2] - 2026-02-04
+### Added
+- King can no longer move into check, nor can you make moves that put the king in check.
+
 ## [0.1.1] - 2026-01-31
 ### Added
 - Basic move generation for all pieces (some rules still incomplete)

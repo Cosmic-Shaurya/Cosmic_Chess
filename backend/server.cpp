@@ -18,8 +18,7 @@ const char STARTING_BOARD[64] = {
 };
 
 /* piece convention is described below 
-   ensure that EMPTY = 7, black pieces are below and 7 and white pieces are above 7 (always)
-*/
+   ensure that EMPTY = 7, black pieces are below and 7 and white pieces are above 7 (always) */
 const int BLACK_PAWN = 0;
 const int BLACK_KNIGHT = 1;
 const int BLACK_BISHOP = 2;
@@ -125,15 +124,28 @@ bool isEmpty(int i) {
     return i == EMPTY;
 }
 
-// ----------- GAME STRUCT AND DEBUGGING FUNCTIONS ----------
+// ----------- BOARD STRUCT AND DEBUGGING FUNCTIONS ----------
 
+// the board struct contains all the information about the current position
 struct Board {
 public:
-    uint8_t state[64];
+    uint8_t pieces[64];
     uint64_t bitboards[16];
+
+    int getPiece(int square) const {
+        return pieces[square];
+    }
+
+    void updateSquare(int square, int piece) {
+        pieces[square] = piece;
+    }
+
+    const uint8_t* getPiecesArray() const {
+        return pieces;
+    }
 };
 
-// the game struct stores most of the information about the game's current state
+// the game struct stores the board along with some other information. useful for interaction with UI
 struct Game {
 public:
     Board board;
@@ -153,16 +165,16 @@ public:
             board.bitboards[i] = 0;
 
         for (int i = 0; i < 64; i++) {
-            board.state[i] = translatePieceToNumber(STARTING_BOARD[i]);
+            board.updateSquare(i, translatePieceToNumber(STARTING_BOARD[i]));
 
             // set piece bitboard
-            board.bitboards[board.state[i]] |= getCellmask(i);
+            board.bitboards[board.getPiece(i)] |= getCellmask(i);
 
-            if (isBlack(board.state[i])) { // dark pieces
+            if (isBlack(board.getPiece(i))) { // dark pieces
                 board.bitboards[BLACK]  |= getCellmask(i); // black occupancy
                 board.bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
             }
-            else if (isWhite(board.state[i])) { // light pieces
+            else if (isWhite(board.getPiece(i))) { // light pieces
                 board.bitboards[WHITE] |= getCellmask(i); // white occupancy
                 board.bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
             }
@@ -174,9 +186,9 @@ public:
 
 // debug function - board state
 void printBoard(Game& game) {
-    for (int i = 0; i < 8; i++) {
-        for (int j = 0; j < 8; j++) {
-            cout << translateNumberToPiece(game.board.state[i * 8 + j]);
+    for (int j = 0; j < 8; j++) {
+        for (int i = 0; i < 8; i++) {
+            cout << translateNumberToPiece(game.board.getPiece(j * 8 + i));
         }
         cout << endl;
     }
@@ -204,8 +216,8 @@ void debugGame(Game& game) {
 
 // removes a piece from the board
 void killPiece(Game& game, int square) {
-    int piece = game.board.state[square];
-    game.board.state[square] = EMPTY;
+    int piece = game.board.getPiece(square);
+    game.board.updateSquare(square, EMPTY);
     game.board.bitboards[piece] &= ~getCellmask(square);
     game.board.bitboards[ALL_PIECES] &= ~getCellmask(square);
     if (isWhite(piece)) game.board.bitboards[WHITE] &= ~getCellmask(square);
@@ -215,9 +227,9 @@ void killPiece(Game& game, int square) {
 
 // changes the board for a move from position 1 to position 2. It does NOT check if the move is valid
 void updateBoard(Game& game, int from, int to) {
-    int piece = game.board.state[from];
+    int piece = game.board.getPiece(from);
 
-    int target_piece = game.board.state[to];
+    int target_piece = game.board.getPiece(to);
     if (!isEmpty(target_piece)) {
         killPiece(game, to);
     }
@@ -247,16 +259,16 @@ void updateBoard(Game& game, int from, int to) {
     game.board.bitboards[EMPTY] &= ~getCellmask(from);
 
     // updating the normal board
-    game.board.state[to] = game.board.state[from];
-    game.board.state[from] = EMPTY;
+    game.board.updateSquare(to, game.board.getPiece(from));
+    game.board.updateSquare(from, EMPTY);
 }
 
 // forcefully inserts a given piece at a given square. useful for making temporary updates
 void forceBoardPush(Game& game, int piece, int to) {
-    int removed_piece = game.board.state[to];
+    int removed_piece = game.board.getPiece(to);
     if (piece == removed_piece) return;
 
-    game.board.state[to] = piece;
+    game.board.updateSquare(to, piece);
 
     if (removed_piece == EMPTY) {
         game.board.bitboards[EMPTY] &= ~getCellmask(to);
@@ -420,7 +432,7 @@ uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white
     int enemy_color = is_white ? BLACK : WHITE;
     int same_color = is_white ? WHITE : BLACK;
 
-    int from_piece = game.board.state[from];
+    int from_piece = game.board.getPiece(from);
 
     int curr_king_square = 0;
     while (!(game.board.bitboards[same_color-1] & getCellmask(curr_king_square))) curr_king_square ++;
@@ -428,12 +440,12 @@ uint64_t kingSafeMoves(Game& game, int from, uint64_t valid_moves, bool is_white
 
     for (int move_idx = 0; move_idx < 64; move_idx++) {
         if (valid_moves & getCellmask(move_idx)) {
-            int target_piece = game.board.state[move_idx];
+            int target_piece = game.board.getPiece(move_idx);
 
             forceBoardPush(game, from_piece, move_idx);
             forceBoardPush(game, EMPTY, from);
 
-            if (from_piece == 5 || from_piece == 13) new_king_square = move_idx;
+            if (from_piece == BLACK_KING || from_piece == WHITE_KING) new_king_square = move_idx;
             else new_king_square = curr_king_square;
 
             if (!(kingSafeMove(game, new_king_square, is_white))) {
@@ -472,7 +484,7 @@ void checkAndMakeMove(Game& game, int from, int to) {
 // updates the valid moves bitboard as well as the capture moves bitboard. must be called only after square is selected
 void updateValidMoves(Game& game, int to) {
     int from = game.selected_square;
-    int piece = game.board.state[from];
+    int piece = game.board.getPiece(from);
 
     char p = translateNumberToPiece(piece);
     bool is_white = isWhite(piece);
@@ -494,7 +506,7 @@ void updateValidMoves(Game& game, int to) {
 
 // returns true if the square is within the user's control
 bool validSelection(Game& game, int square) {
-    int piece = game.board.state[square];
+    int piece = game.board.getPiece(square);
     return ((isWhite(piece) && game.is_white_turn) || (isBlack(piece) && !game.is_white_turn));
 }
 
@@ -542,7 +554,8 @@ int main() {
     // provide board state
     server.Get("/board", [&game](const Request&, Response& res) {
         string s;
-        for (uint64_t i: game.board.state) {s += translateNumberToPiece(i);}
+        const uint8_t* piece_array = game.board.getPiecesArray();
+        for (int i = 0; i < 64; i++) {s += translateNumberToPiece(piece_array[i]);}
         res.set_content(s, "text/plain");
         res.set_header("Access-Control-Allow-Origin", "*");
     });
