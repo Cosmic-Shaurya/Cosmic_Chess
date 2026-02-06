@@ -136,12 +136,56 @@ public:
         return pieces[square];
     }
 
-    void updateSquare(int square, int piece) {
+    void updateSquare(int square, int piece) { // REMOVE THIS FUNCTION
         pieces[square] = piece;
     }
 
     const uint8_t* getPiecesArray() const {
         return pieces;
+    }
+
+    const uint64_t* getBitboardsArray() const {
+        return bitboards;
+    }
+
+    void insertSquare(int square, int piece) { 
+        int removed_piece = getPiece(square);
+        if (piece == removed_piece) return;
+
+        pieces[square] = piece;
+
+        if (removed_piece == EMPTY) {
+            bitboards[EMPTY] &= ~getCellmask(square);
+        }
+        else {
+            bitboards[removed_piece] &= ~getCellmask(square);
+            bitboards[ALL_PIECES] &= ~getCellmask(square);
+            if (isWhite(removed_piece)) bitboards[WHITE] &= ~getCellmask(square);
+            if (isBlack(removed_piece)) bitboards[BLACK] &= ~getCellmask(square);
+        }
+
+        if (piece == EMPTY) {
+            bitboards[EMPTY] |= getCellmask(square);
+        }
+        else {
+            bitboards[piece] |= getCellmask(square);
+            bitboards[ALL_PIECES] |= getCellmask(square);
+            if (isWhite(piece)) bitboards[WHITE] |= getCellmask(square);
+            if (isBlack(piece)) bitboards[BLACK] |= getCellmask(square);
+        }
+    }
+
+    void makeMove(int from, int to, bool is_special_move = false) {
+        if (is_special_move) { //for pawn promotion, castling, and en passant. will be implemented later
+            return;
+        }
+
+        else {
+            int piece = getPiece(from);
+            insertSquare(to, piece);
+            insertSquare(from, EMPTY);
+        }
+
     }
 };
 
