@@ -132,60 +132,78 @@ public:
     uint8_t pieces[64];
     uint64_t bitboards[16];
 
-    int getPiece(int square) const {
-        return pieces[square];
-    }
+    Board(uint8_t raw_piece_board[64]) { //public general constructor
+        uint8_t pieces[64];
+        uint64_t bitboards[16];
 
-    void updateSquare(int square, int piece) { // REMOVE THIS FUNCTION
-        pieces[square] = piece;
-    }
+        // initializing bitboards
+        for (int i = 0; i < 16; i++)
+            bitboards[i] = 0;
+        
+        for (int i = 0; i < 64; i++) {
+            pieces[i] = raw_piece_board[i];
 
-    const uint8_t* getPiecesArray() const {
-        return pieces;
-    }
+            // set piece bitboard
+            bitboards[pieces[i]] |= getCellmask(i);
 
-    const uint64_t* getBitboardsArray() const {
-        return bitboards;
-    }
-
-    void insertSquare(int square, int piece) { 
-        int removed_piece = getPiece(square);
-        if (piece == removed_piece) return;
-
-        pieces[square] = piece;
-
-        if (removed_piece == EMPTY) {
-            bitboards[EMPTY] &= ~getCellmask(square);
-        }
-        else {
-            bitboards[removed_piece] &= ~getCellmask(square);
-            bitboards[ALL_PIECES] &= ~getCellmask(square);
-            if (isWhite(removed_piece)) bitboards[WHITE] &= ~getCellmask(square);
-            if (isBlack(removed_piece)) bitboards[BLACK] &= ~getCellmask(square);
+            if (isBlack(pieces[i])) { // dark pieces
+                bitboards[BLACK]  |= getCellmask(i); // black occupancy
+                bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
+            }
+            else if (isWhite(pieces[i])) { // light pieces
+                bitboards[WHITE] |= getCellmask(i); // white occupancy
+                bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
+            }
         }
 
-        if (piece == EMPTY) {
-            bitboards[EMPTY] |= getCellmask(square);
-        }
-        else {
-            bitboards[piece] |= getCellmask(square);
-            bitboards[ALL_PIECES] |= getCellmask(square);
-            if (isWhite(piece)) bitboards[WHITE] |= getCellmask(square);
-            if (isBlack(piece)) bitboards[BLACK] |= getCellmask(square);
-        }
+        bitboards[EMPTY] = ~(bitboards[ALL_PIECES]);
     }
 
-    void makeMove(int from, int to, bool is_special_move = false) {
-        if (is_special_move) { //for pawn promotion, castling, and en passant. will be implemented later
-            return;
+private:
+    //private constructor to directly set pieces and bitboards
+    Board(uint8_t pieces[64], uint64_t bitboards[16]) { 
+        for (int i = 0; i < 64; i++) this->pieces[i] = pieces[i];
+        for (int i = 0; i < 16; i++) this->bitboards[i] = bitboards[i];
+    }
+
+    //creates a new board derived from this one based on a move (essentially an update in position)
+    Board newBoard(Board& prev_board, int from, int to, bool is_special_move) {
+        if (is_special_move) {
+            // TO-DO ONCE SPECIAL MOVES HAVE BEEN ADDED (Castling, promotion, en passant)
+            return Board(prev_board.pieces, prev_board.bitboards);
         }
 
         else {
-            int piece = getPiece(from);
-            insertSquare(to, piece);
-            insertSquare(from, EMPTY);
-        }
+            // pieces
+            uint8_t pieces_copy[64];
+            for (int i = 0; i < 64; i++) pieces_copy[i] = prev_board.pieces[i];
+            pieces_copy[from] = EMPTY;
+            pieces_copy[to] = prev_board.pieces[from];
 
+            // bitboards
+            int moved_piece = prev_board.pieces[from];
+            int killed_piece = prev_board.pieces[to];
+
+            uint64_t bitboards_copy[16];
+            for (int i = 0; i < 16; i++) bitboards_copy[i] = prev_board.bitboards[i];
+
+            bitboards_copy[EMPTY] &= ~getCellmask(from);
+            bitboards_copy[EMPTY] |= getCellmask(to);
+
+            bitboards_copy[moved_piece] &= ~getCellmask(from);
+            bitboards_copy[moved_piece] |= getCellmask(to);
+            bitboards_copy[killed_piece] &= ~getCellmask(to);
+
+            if (isWhite(moved_piece)) bitboards_copy[WHITE] |= getCellmask(from);
+            if (isBlack(moved_piece)) bitboards_copy[BLACK] |= getCellmask(from);
+            if (isWhite(killed_piece)) bitboards_copy[WHITE] &= ~getCellmask(to);
+            if (isBlack(killed_piece)) bitboards_copy[BLACK] &= ~getCellmask(to);
+
+            bitboards_copy[ALL_PIECES] |= getCellmask(to);
+            bitboards_copy[ALL_PIECES] &= ~getCellmask(from);
+
+            return Board(pieces_copy, bitboards_copy);
+        }
     }
 };
 
@@ -227,34 +245,6 @@ public:
         board.bitboards[EMPTY] = ~(board.bitboards[ALL_PIECES]);
     }
 };
-
-// debug function - board state
-void printBoard(Game& game) {
-    for (int j = 0; j < 8; j++) {
-        for (int i = 0; i < 8; i++) {
-            cout << translateNumberToPiece(game.board.getPiece(j * 8 + i));
-        }
-        cout << endl;
-    }
-}
-
-// debug function - highlights
-void printHighlights(Game& game) {
-    cout << "selected: " << bitboardToString(game.selected) << endl;
-    cout << "valid moves: " << bitboardToString(game.valid_moves) << endl;
-    cout << "capture moves: " << bitboardToString(game.capture_moves) << endl;
-    cout << "previous moves: " << bitboardToString(game.previous_moves) << endl;
-}
-
-// debug function
-void debugGame(Game& game) {
-    static int state_count = 0;
-    printBoard(game);
-    printHighlights(game);
-    cout << "State count: " << state_count << endl;
-    cout << bitboardToString(game.board.bitboards[ALL_PIECES]) << endl;
-    state_count ++;
-}
 
 // ----------- BOARD UPDATE FUNCTIONS ----------
 
