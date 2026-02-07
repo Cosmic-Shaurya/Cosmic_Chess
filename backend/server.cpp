@@ -16,19 +16,15 @@ using namespace std;
 #define BLACK_ROOK 3
 #define BLACK_QUEEN 4
 #define BLACK_KING 5
-#define BLACK 6
 
-#define EMPTY 7
+#define WHITE_PAWN 6
+#define WHITE_KNIGHT 7
+#define WHITE_BISHOP 8
+#define WHITE_ROOK 9
+#define WHITE_QUEEN 10
+#define WHITE_KING 11
 
-#define WHITE_PAWN 8
-#define WHITE_KNIGHT 9
-#define WHITE_BISHOP 10
-#define WHITE_ROOK 11
-#define WHITE_QUEEN 12
-#define WHITE_KING 13
-#define WHITE 14
-
-#define ALL_PIECES 15
+#define EMPTY 12
 
 const char STARTING_BOARD[64] = {
     'r','n','b','q','k','b','n','r',
@@ -98,12 +94,12 @@ uint64_t getCellmask(int x, int y) {
 
 // check if given piece belongs to white
 bool isWhite(int i) {
-    return i >= 8;
+    return i >= WHITE_PAWN && i <= WHITE_KING;
 }
 
 // check if given piece belongs to black
 bool isBlack(int i) {
-    return i <= 6;
+    return i >= BLACK_PAWN && i <= BLACK_KING;
 }
 
 // check if given piece corresponds to an empty space
@@ -114,7 +110,7 @@ bool isEmpty(int i) {
 // ----------- MOVE MASK GENERATORS -----------
 
 // return pawn move mask (pseudo-legal, ignores check detection)
-uint64_t pawnMoveMask(int from, uint64_t enemy_mask, uint64_t friendly_mask, uint64_t not_moved_mask, bool is_white) {
+uint64_t pawnMoveMask(int from, uint64_t friendly_mask, uint64_t enemy_mask, uint64_t not_moved_mask, bool is_white) {
     int x = from % 8;
     int y = from / 8;
 
@@ -123,9 +119,14 @@ uint64_t pawnMoveMask(int from, uint64_t enemy_mask, uint64_t friendly_mask, uin
 
     uint64_t move_mask = 0;
 
-    if ((y + delta < 8 && y + delta >= 0) && !(occupied & getCellmask(x, y + delta))) { // no piece in front
+    if ((y + delta < 8 && y + delta >= 0) 
+        && !(occupied & getCellmask(x, y + delta))) { // no piece in front
+
         move_mask |= getCellmask(x, y + delta);
-        if ((y + 2 * delta < 8 && y + 2 * delta >= 0) && (not_moved_mask & getCellmask(x, y)) && !(occupied & getCellmask(x, y + 2 * delta))) { // 2 space jump, only allowed if pawn hasnt already moved
+        
+        if ((y + 2 * delta < 8 && y + 2 * delta >= 0) && (not_moved_mask & getCellmask(x, y)) 
+        && !(occupied & getCellmask(x, y + 2 * delta))) { // 2 space jump, only allowed if pawn hasnt already moved
+
             move_mask |= getCellmask(x, y + 2 * delta);
         }
     }
@@ -299,7 +300,7 @@ uint64_t kingMoveMask(int from, uint64_t friendly_mask, uint64_t enemy_mask) {
 
 // ----------- CLASSES AND STRUCTS ----------
 
-// the move struct contains all details of a move being made on a given board
+// the move struct contains all details of a move being made on a given board, though it does not contain the board itself
 struct Move {
 public:
     int from;
@@ -319,31 +320,28 @@ public:
 
 // the board struct contains all the information about the current position
 struct Board {
-private:
-    //private constructor to directly values
-    Board(int pieces[64], uint64_t bitboards[16], bool is_white_turn, int white_king_pos, int black_king_pos) {
-        for (int i = 0; i < 64; i++) this->pieces[i] = pieces[i];
-        for (int i = 0; i < 16; i++) this->bitboards[i] = bitboards[i];
-        this->is_white_turn = is_white_turn;
-        this->white_king_pos = white_king_pos;
-        this->black_king_pos = black_king_pos;
-    }
-
 public:
     int pieces[64];
-    uint64_t bitboards[16];
+    uint64_t bitboards[12]; // bitboards indexed from 0 to 11, using convention specified at top
+
+    uint64_t black_bitboard;
+    uint64_t white_bitboard;
+    uint64_t not_moved_bitboard;
+
     bool is_white_turn;
     int white_king_pos;
     int black_king_pos;
 
-    //default constructor
+    // default constructor
     Board() { 
         // white goes first
         is_white_turn = true;
 
         // initializing bitboards
-        for (int i = 0; i < 16; i++)
-            bitboards[i] = 0;
+        for (int i = 0; i < 12; i++) bitboards[i] = 0;
+        black_bitboard = 0;
+        white_bitboard = 0;
+        not_moved_bitboard = 0;
         
         for (int i = 0; i < 64; i++) {
             pieces[i] = translatePieceToNumber(STARTING_BOARD[i]); 
@@ -351,17 +349,17 @@ public:
             // set piece bitboard
             bitboards[pieces[i]] |= getCellmask(i);
 
-            if (isBlack(pieces[i])) { // dark pieces
-                bitboards[BLACK]  |= getCellmask(i); // black occupancy
-                bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
+            // black and white bitboards
+            if (isBlack(pieces[i])) {
+                black_bitboard |= getCellmask(i);
             }
-            else if (isWhite(pieces[i])) { // light pieces
-                bitboards[WHITE] |= getCellmask(i); // white occupancy
-                bitboards[ALL_PIECES] |= getCellmask(i); // all pieces
+            else if (isWhite(pieces[i])) { 
+                white_bitboard |= getCellmask(i); 
             }
-        }
 
-        bitboards[EMPTY] = ~(bitboards[ALL_PIECES]);
+            // at start piece has not moved
+            not_moved_bitboard |= getCellmask(i);
+        }
 
         // initialize king positions
         for (int i = 0; i < 64; i++) {
@@ -370,7 +368,23 @@ public:
         }
     }
 
-    //creates a new board derived from this one based on a move (essentially an update in position)
+    // specialzied constructor to directly set values
+    Board(int pieces[64], uint64_t bitboards[12], uint64_t black_bitboard, uint64_t white_bitboard, uint64_t not_moved_bitboard,
+        bool is_white_turn, int white_king_pos, int black_king_pos) {
+
+        for (int i = 0; i < 64; i++) this->pieces[i] = pieces[i];
+        for (int i = 0; i < 12; i++) this->bitboards[i] = bitboards[i];
+
+        this->black_bitboard = black_bitboard;
+        this->white_bitboard = white_bitboard;
+        this->not_moved_bitboard = not_moved_bitboard;
+
+        this->is_white_turn = is_white_turn;
+        this->white_king_pos = white_king_pos;
+        this->black_king_pos = black_king_pos;
+    }
+
+    // creates a new board derived from this one based on a move (essentially an update in position)
     Board boardAfterMove(Board& prev_board, Move move) const {
         if (move.move_type != 0) {
             // TO-DO ONCE SPECIAL MOVES HAVE BEEN ADDED (Castling, promotion, en passant)
@@ -395,39 +409,59 @@ public:
             int moved_piece = prev_board.pieces[move.from];
             int killed_piece = prev_board.pieces[move.to];
 
-            uint64_t new_bitboards[16];
-            for (int i = 0; i < 16; i++) new_bitboards[i] = prev_board.bitboards[i];
-
-            new_bitboards[EMPTY] &= ~getCellmask(move.from);
-            new_bitboards[EMPTY] |= getCellmask(move.to);
+            uint64_t new_bitboards[12];
+            for (int i = 0; i < 12; i++) new_bitboards[i] = prev_board.bitboards[i];
+            uint64_t new_black_bitboard = prev_board.black_bitboard;
+            uint64_t new_white_bitboard = prev_board.white_bitboard;
+            uint64_t new_not_moved_bitboard = prev_board.not_moved_bitboard;
 
             new_bitboards[moved_piece] &= ~getCellmask(move.from);
             new_bitboards[moved_piece] |= getCellmask(move.to);
             new_bitboards[killed_piece] &= ~getCellmask(move.to);
 
-            if (isWhite(moved_piece)) new_bitboards[WHITE] |= getCellmask(move.from);
-            if (isBlack(moved_piece)) new_bitboards[BLACK] |= getCellmask(move.from);
-            if (isWhite(killed_piece)) new_bitboards[WHITE] &= ~getCellmask(move.to);
-            if (isBlack(killed_piece)) new_bitboards[BLACK] &= ~getCellmask(move.to);
+            if (isBlack(moved_piece)) {
+                new_black_bitboard &= ~getCellmask(move.from);
+                new_black_bitboard |= getCellmask(move.to);
+            }
 
-            new_bitboards[ALL_PIECES] |= getCellmask(move.to);
-            new_bitboards[ALL_PIECES] &= ~getCellmask(move.from);
+            if (isWhite(moved_piece)) {
+                new_white_bitboard &= ~getCellmask(move.from);
+                new_white_bitboard |= getCellmask(move.to);
+            }
 
-            return Board(new_pieces, new_bitboards, !is_white_turn, new_white_king_pos, new_black_king_pos);
+            if (isBlack(killed_piece)) {
+                new_black_bitboard &= ~getCellmask(move.to);
+            }  
+
+            if (isWhite(killed_piece)) {
+                new_white_bitboard &= ~getCellmask(move.to);
+            }
+
+            new_not_moved_bitboard &= ~getCellmask(move.from);
+            new_not_moved_bitboard &= ~getCellmask(move.to);
+
+            return Board(new_pieces, new_bitboards, new_black_bitboard, new_white_bitboard, new_not_moved_bitboard, 
+                !prev_board.is_white_turn, new_white_king_pos, new_black_king_pos);
         }
     }
 
-    // checks if the enemy king can be immediately taken. if yes, returns false as the previous move must have been invalid.
     bool isKingSafe() {
-        int friendly_piece_base = is_white_turn ? WHITE : BLACK;
-        int enemy_king_square = is_white_turn ? black_king_pos : white_king_pos;
+        uint64_t friendly_mask = is_white_turn ? white_bitboard : black_bitboard;
+        uint64_t enemy_mask = is_white_turn ? black_bitboard : white_bitboard;
 
-        if (validPawnMoves(board, king_square, is_white) & board.bitboards[enemy_base]) return false; 
-        if (validKnightMoves(board, king_square, is_white) & board.bitboards[enemy_base + 1]) return false;
-        if (validBishopMoves(board, king_square, is_white) & board.bitboards[enemy_base + 2]) return false;
-        if (validRookMoves(board, king_square, is_white) & board.bitboards[enemy_base + 3]) return false;
-        if (validQueenMoves(board, king_square, is_white) & board.bitboards[enemy_base + 4]) return false;
-        if (validKingMoves(board, king_square, is_white) & board.bitboards[enemy_base + 5]) return false;
+        int king_square = is_white_turn ? white_king_pos : black_king_pos;
+        int enemy_base = is_white_turn ? BLACK_PAWN : WHITE_PAWN;
+
+        /* King pretends to be X piece and see if he sees another X piece from the enemy side.
+        if no-> this move is legal.
+        if yes-> king must be getting attacked by X piece. this move is not valid. */
+
+        if (pawnMoveMask(king_square, friendly_mask, enemy_mask, not_moved_bitboard, is_white_turn) & bitboards[enemy_base + 0]) return false;
+        if (knightMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 1]) return false;
+        if (bishopMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 2]) return false;
+        if (rookMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 3]) return false;
+        if (queenMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 4]) return false;
+        if (kingMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 5]) return false;
 
         return true;
     }
@@ -444,13 +478,13 @@ public:
         this->move = move;
     }
 
-    // move notation method to be added later
+    // move notation method and disambiguation to be added later
 };
 
-// the game struct stores the board along with some other information. useful for interaction with UI
-struct Game {
-public:
-    Board board = NULL;
+// the Game class stores the board, valid moves along with future possible boards and is responsible for switching to the next board position
+class Game {
+private:
+    Board board;
 
     bool square_selected = false;
     int selected_square = -1;
@@ -460,12 +494,6 @@ public:
     uint64_t valid_moves = 0;
     uint64_t capture_moves = 0;
     uint64_t previous_moves = 0;
-
-    Game() {
-        int starting_board[64];
-        for (int i = 0; i < 64; i++) starting_board[i] = translatePieceToNumber(STARTING_BOARD[i]);
-        board = Board(starting_board);
-    }
 };
 
 // ----------- LEGAL MOVE FINDING FUNCTIONS ----------
