@@ -93,9 +93,9 @@ uint64_t getCellmask(int x, int y) {
     return bit << (x + y * 8);
 }
 
-// packs 2D coordinates into a single integer
-int encodeCoordinates(int x, int y) {
-    return 64 * x + y;
+// packs (from, to) pairs into a single integer
+int encodeCoordinates(int from, int to) {
+    return (from * 64 + to);
 }
 
 // check if given piece belongs to white
@@ -471,39 +471,6 @@ public:
 
         return true;
     }
-
-    // returns vector of possible MoveResults after a legal move from a piece on 'square'
-    vector<MoveResult> possibleMovesFromSquare(int square) const {
-        vector<MoveResult> possible_moves;
-        int piece = pieces[square];
-        if (isEmpty(piece) || (isWhite(piece) != is_white_turn)) return possible_moves;
-
-        uint64_t move_mask = 0;
-        uint64_t friendly_mask = is_white_turn ? white_bitboard : black_bitboard;
-        uint64_t enemy_mask = is_white_turn ? black_bitboard : white_bitboard;
-
-        if (piece == WHITE_PAWN | piece == BLACK_PAWN) move_mask = pawnMoveMask(square, friendly_mask, enemy_mask, not_moved_bitboard, is_white_turn);
-        if (piece == WHITE_KNIGHT | piece == BLACK_KNIGHT) move_mask = knightMoveMask(square, friendly_mask, enemy_mask);
-        if (piece == WHITE_BISHOP | piece == BLACK_BISHOP) move_mask = bishopMoveMask(square, friendly_mask, enemy_mask);
-        if (piece == WHITE_ROOK | piece == BLACK_ROOK) move_mask = rookMoveMask(square, friendly_mask, enemy_mask);
-        if (piece == WHITE_QUEEN | piece == BLACK_QUEEN) move_mask = queenMoveMask(square, friendly_mask, enemy_mask);
-        if (piece == WHITE_KING | piece == BLACK_KING) move_mask = kingMoveMask(square, friendly_mask, enemy_mask);
-
-        for (int i = 0; i < 64; i++) {
-            if (move_mask & getCellmask(i)) {
-                Move move = Move(square, i, pieces[square], pieces[i], 0);
-                Board new_board = boardAfterMove(move);
-
-                if (!new_board.isKingSafe()) continue;
-                // move and new_board destroyed since if block ends
-
-                MoveResult move_result = MoveResult(new_board, move);
-                possible_moves.push_back(move_result);
-            }
-        }
-
-        return possible_moves;
-    }
 };
 
 // this struct stores a board along with a move. it assumes that the given move is valid on said board
@@ -513,7 +480,7 @@ public:
     Move move;
 
     MoveResult(const Board& b, const Move& m) 
-        :board(b), move(m) {} 
+        :board(b), move(m) {}
 
     // move notation method and disambiguation to be added later
 };
@@ -530,13 +497,46 @@ public:
             regeneratePossibleMoves();
         }
 
+    // returns vector of possible MoveResults after a legal move from a piece on 'square'
+    vector<MoveResult> possibleMovesFromSquare(int square) const {
+        vector<MoveResult> possible_moves;
+        int piece = board.pieces[square];
+        if (isEmpty(piece) || (isWhite(piece) != board.is_white_turn)) return possible_moves;
+
+        uint64_t move_mask = 0;
+        uint64_t friendly_mask = board.is_white_turn ? board.white_bitboard : board.black_bitboard;
+        uint64_t enemy_mask = board.is_white_turn ? board.black_bitboard : board.white_bitboard;
+
+        if (piece == WHITE_PAWN || piece == BLACK_PAWN) move_mask = pawnMoveMask(square, friendly_mask, enemy_mask, board.not_moved_bitboard, board.is_white_turn);
+        if (piece == WHITE_KNIGHT || piece == BLACK_KNIGHT) move_mask = knightMoveMask(square, friendly_mask, enemy_mask);
+        if (piece == WHITE_BISHOP || piece == BLACK_BISHOP) move_mask = bishopMoveMask(square, friendly_mask, enemy_mask);
+        if (piece == WHITE_ROOK || piece == BLACK_ROOK) move_mask = rookMoveMask(square, friendly_mask, enemy_mask);
+        if (piece == WHITE_QUEEN || piece == BLACK_QUEEN) move_mask = queenMoveMask(square, friendly_mask, enemy_mask);
+        if (piece == WHITE_KING || piece == BLACK_KING) move_mask = kingMoveMask(square, friendly_mask, enemy_mask);
+
+        for (int i = 0; i < 64; i++) {
+            if (move_mask & getCellmask(i)) {
+                Move move = Move(square, i, board.pieces[square], board.pieces[i], 0);
+                Board new_board = board.boardAfterMove(move);
+
+                if (!new_board.isKingSafe()) continue;
+                // move and new_board destroyed since if block ends
+
+                MoveResult move_result = MoveResult(new_board, move);
+                possible_moves.push_back(move_result);
+            }
+        }
+
+        return possible_moves;
+    }
+
     void regeneratePossibleMoves() {
         possible_moves.clear();
         for (int i = 0; i < 64; i++) {
-            vector<MoveResult> move_results = board.possibleMovesFromSquare(i);
+            vector<MoveResult> move_results = possibleMovesFromSquare(i);
             for (MoveResult move_result : move_results) {
                 int key = encodeCoordinates(move_result.move.from, move_result.move.to);
-                possible_moves[key] = move_result;
+                possible_moves.emplace(key, move_result);
             }
         }
     }
