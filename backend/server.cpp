@@ -1,6 +1,7 @@
 #include <iostream>
 #include <vector>
 #include <unordered_map>
+#include <cassert>
 #include "httplib.h"
 
 using namespace httplib;
@@ -8,8 +9,7 @@ using namespace std;
 
 // --------------------- CONSTANTS ---------------------
 
-/* piece convention is described below 
-   ensure that EMPTY = 7, black pieces are below and 7 and white pieces are above 7 (always) */
+/* piece convention is described below, changing it may result in some problems */
 
 #define BLACK_PAWN 0
 #define BLACK_KNIGHT 1
@@ -29,12 +29,12 @@ using namespace std;
 
 const char STARTING_BOARD[64] = {
     'r','n','b','q','k','b','n','r',
-    'p','p','p','p','p','p','p','-',
+    'p','p','p','p','p','p','p','p',
     '-','-','-','-','-','-','-','-',
     '-','-','-','-','-','-','-','-',
     '-','-','-','-','-','-','-','-',
     '-','-','-','-','-','-','-','-',
-    'P','P','P','P','P','P','P','-',
+    'P','P','P','P','P','P','P','P',
     'R','N','B','Q','K','B','N','R'
 };
 
@@ -83,6 +83,8 @@ char translateNumberToPiece(int i) {
 
 // get bitboard mask for a given square
 uint64_t getCellmask(int square) {
+    assert(square >= 0);
+    assert(square < 64);
     uint64_t bit = 1;
     return bit << square;
 }
@@ -113,6 +115,20 @@ bool isEmpty(int i) {
     return i == EMPTY;
 }
 
+// print bitboard
+void printBitboard(uint64_t bitboard) {
+    for (int j = 0; j < 8; j++) {
+        for (int i = 0; i < 8; i++) {
+            if (bitboard & getCellmask(i, j)) {
+                cout << "1 ";
+            } else {
+                cout << "0 ";
+            }
+        }
+        cout << endl;
+    }    
+}
+
 // --------------------- MOVE MASK GENERATORS ---------------------
 
 // return pawn move mask (pseudo-legal, ignores check detection)
@@ -137,11 +153,13 @@ uint64_t pawnMoveMask(int from, uint64_t friendly_mask, uint64_t enemy_mask, uin
         }
     }
 
-    if (x > 0 && (enemy_mask & getCellmask(x - 1, y + delta))) { // attack left
-        move_mask |= getCellmask(x - 1, y + delta);
-    }
-    if (x < 7 && (enemy_mask & getCellmask(x + 1, y + delta))) { // attack right
-        move_mask |= getCellmask(x + 1, y + delta);
+    if (y + delta >= 0 && y + delta < 8) {
+        if (x > 0 && (enemy_mask & getCellmask(x - 1, y + delta))) { // attack left
+            move_mask |= getCellmask(x - 1, y + delta);
+        }
+        if (x < 7 && (enemy_mask & getCellmask(x + 1, y + delta))) { // attack right
+            move_mask |= getCellmask(x + 1, y + delta);
+        }
     }
 
     return move_mask;
@@ -348,12 +366,12 @@ public:
         black_bitboard = 0;
         white_bitboard = 0;
         not_moved_bitboard = 0;
-        
+
         for (int i = 0; i < 64; i++) {
             pieces[i] = translatePieceToNumber(raw_starting_board[i]); 
 
             // set piece bitboard
-            bitboards[pieces[i]] |= getCellmask(i);
+            if (pieces[i] != EMPTY) bitboards[pieces[i]] |= getCellmask(i);
 
             // black and white bitboards
             if (isBlack(pieces[i])) {
@@ -544,7 +562,6 @@ public:
     // return false if move is illegal. otherwise update current board and return true
     bool makeMove(int from, int to) { 
         int key = encodeCoordinates(from, to);
-        cout << from << " " << to << " " << key << endl;
 
         auto iterator = possible_moves.find(key);
         if (iterator == possible_moves.end()) return false;
