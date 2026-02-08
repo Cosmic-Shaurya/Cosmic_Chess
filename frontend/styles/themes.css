@@ -7,19 +7,19 @@ body {
   margin: 0;
 }
 
-.dark {
+.black {
     background-color: rgb(30, 42, 68);
 }
 
-.board__square.dark:hover {
+.board__square.black:hover {
     background-color: rgba(64, 86, 134, 0.9);
 }
 
-.light {
+.white {
     background-color: rgb(76, 111, 174);
 }
 
-.board__square.light:hover {
+.board__square.white:hover {
     background-color: rgba(55, 82, 131, 0.9);
 }
 
@@ -35,6 +35,6 @@ body {
     background-color: rgba(215, 34, 18, 0.2);
 }
 
-.board__square__highlight.selected {
+.board__square__highwhite.selected {
     background-color: rgba(247, 215, 32, 0.2);
 }

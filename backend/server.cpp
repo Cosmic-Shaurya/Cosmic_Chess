@@ -29,16 +29,16 @@ using namespace std;
 
 const char STARTING_BOARD[64] = {
     'r','n','b','q','k','b','n','r',
-    'p','p','p','p','p','p','p','p',
+    'p','p','p','p','p','p','p','-',
     '-','-','-','-','-','-','-','-',
     '-','-','-','-','-','-','-','-',
     '-','-','-','-','-','-','-','-',
     '-','-','-','-','-','-','-','-',
-    'P','P','P','P','P','P','P','P',
+    'P','P','P','P','P','P','P','-',
     'R','N','B','Q','K','B','N','R'
 };
 
-// ----------- UTILITY FUNCTIONS  ----------
+// --------------------- UTILITY FUNCTIONS  ---------------------
 
 // translate piece character to piece number based on aforementioned convention
 int translatePieceToNumber(char c) {
@@ -113,7 +113,7 @@ bool isEmpty(int i) {
     return i == EMPTY;
 }
 
-// ----------- MOVE MASK GENERATORS -----------
+// --------------------- MOVE MASK GENERATORS ---------------------
 
 // return pawn move mask (pseudo-legal, ignores check detection)
 uint64_t pawnMoveMask(int from, uint64_t friendly_mask, uint64_t enemy_mask, uint64_t not_moved_mask, bool is_white) {
@@ -304,7 +304,7 @@ uint64_t kingMoveMask(int from, uint64_t friendly_mask, uint64_t enemy_mask) {
     return move_mask;
 }
 
-// ----------- CLASSES AND STRUCTS ----------
+// --------------------- CLASSES AND STRUCTS ---------------------
 
 // the move struct contains all details of a move being made on a given board, though it does not contain the board itself
 struct Move {
@@ -540,32 +540,35 @@ public:
             }
         }
     }
-
-    bool makeMove(int from, int to) { // return false if move is illegal
+    
+    // return false if move is illegal. otherwise update current board and return true
+    bool makeMove(int from, int to) { 
         int key = encodeCoordinates(from, to);
+        cout << from << " " << to << " " << key << endl;
+
         auto iterator = possible_moves.find(key);
         if (iterator == possible_moves.end()) return false;
 
         MoveResult move_result = iterator->second;
         board = move_result.board;
         regeneratePossibleMoves();
-        
+
         return true;
     }
 
-    // string format: 64 2 digit numbers representing pieces, / seperates them.
+    // string format: each square is represented by a character, all seperated by ,
     string getBoardString() {
         string s = "";
         const int* piece_array = board.pieces;
         for (int i = 0; i < 64; i++) {
             s += translateNumberToPiece(piece_array[i]);
-            if (i != 63) s += "/";
+            if (i != 63) s += ",";
         }
         return s;
     }
 };
 
-// ----------- SERVER HOSTING AND CLIENT INTERACTION ----------
+// --------------------- SERVER HOSTING AND CLIENT INTERACTION ---------------------
 
 int main() {
     Server server;
@@ -575,7 +578,7 @@ int main() {
     server.Get("/board", [&game](const Request&, Response& res) {
         res.set_header("Access-Control-Allow-Origin", "*");
 
-        // message format: 64 2 digit numbers representing pieces, / seperates them.
+        // string format: each square is represented by a character, all seperated by /
         string message = game.getBoardString();
         res.set_content(message, "text/plain");
     });
@@ -584,8 +587,8 @@ int main() {
     server.Post("/move", [&game](const Request& req, Response& res) {
         res.set_header("Access-Control-Allow-Origin", "*");
 
-        // message format: from/to where from and to are 2 digit numbers
-        if ((req.body.size() != 5 || req.body[2] != '/' || !isdigit(req.body[0]) || !isdigit(req.body[1]) || !isdigit(req.body[3]) || !isdigit(req.body[4]))) {
+        // message format: from,to where from and to are 2 digit numbers
+        if ((req.body.size() != 5 || req.body[2] != ',' || !isdigit(req.body[0]) || !isdigit(req.body[1]) || !isdigit(req.body[3]) || !isdigit(req.body[4]))) {
             res.set_content("ERROR", "text/plain"); // format is incorrect. return error
             return;
         }

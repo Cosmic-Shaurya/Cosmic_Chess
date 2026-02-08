@@ -12,17 +12,17 @@
     align-items: center;
 }
 
-.board__square img {
-    height: 80%;
-    width: 80%;
-}
-
 .board__square__highlight {
     position: absolute;
     top: 0;
     left: 0;
     height: 100%;
     width: 100%;
+}
+
+.piece {
+    height: 80%;
+    width: 80%;
 }
 
 .clickable {

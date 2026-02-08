@@ -1,56 +1,72 @@
 import element from "./utils.js";
 import { pieceToImageName } from "./notation.js";
 
-const ROWS = 8;
-const COLUMNS = 8;
-
 class BoardUI {
-    constructor(elementId, serverUrl) {
-        this.element = document.getElementById(elementId);
-        this.serverUrl = serverUrl;
-        this.state = [];
-        for (let i = 0; i < ROWS; i++) {
-            for (let j = 0; j < COLUMNS; j++) {
+    constructor(board_elementId, server_url) {
+
+        this.board_element = document.getElementById(board_elementId);
+        this.server_url = server_url;
+        this.squares = [];
+
+        for (let j = 0; j < 8; j++) {
+            for (let i = 0; i < 8; i++) {
                 const square = this.makeSquareDOM(i, j)
-                this.state.push(square);
-                this.element.append(square.square_dom);
+                this.squares.push(square);
+                this.board_element.append(square.square_dom);
             }
         }
+
+        this.selected_square = -1;
+        this.previous_from_square = -1;
+        this.previous_to_square = -1;
     }
 
     makeSquareDOM(i, j) {
         const square = {    
             square_dom: element("div", "board__square"),
-            highlight_dom: element("div", "board__square__highlight"),
             piece: "-",
             piece_img: element("img", "piece"),
-            img_update_needed: true
+            img_update_needed: true,
+            i: i,
+            j: j
         }
 
         if ((i + j) % 2 == 1) {
-            square.square_dom.classList.add("light");
+            square.square_dom.classList.add("white");
         }
         else {
-            square.square_dom.classList.add("dark");
+            square.square_dom.classList.add("black");
         }
 
-        square.square_dom.addEventListener("click", () => {
-            let square = String.fromCharCode('a'.charCodeAt(0) + j) + (8 - i);
-            this.sendSelect(square);
+        square.square_dom.addEventListener("click", async () => {
+            let square_index = 8 * j + i;
+            await this.selectSquare(square_index);
         });
 
         square.square_dom.append(square.piece_img);
-        square.square_dom.append(square.highlight_dom);
-
         return square;  
+    }
+
+    // check if a character is a valid piece character
+    isPieceChar(char) {
+        let is_piece =  
+            char == "R" || char == "N" || char == "B" || char == "Q" || char == "K" || char == "P" ||
+            char == "r" || char == "n" || char == "b" || char == "q" || char == "k" || char == "p" ||
+            char == "-";
+        return is_piece;
+
     }
 
     // fetch the full board from the C++ server
     async getBoard() {
         try {
-            const res = await fetch(`${this.serverUrl}/board`);
+            const res = await fetch(`${this.server_url}/board`);
             const text = await res.text();
-            this.updateState(text);
+            let successful_update = this.updateState(text);
+
+            if (!successful_update) {
+                console.error("Failed to update board, message from server unclear.");
+            }
         } catch (err) {
             console.error("Failed to fetch board:", err);
         }
@@ -58,22 +74,30 @@ class BoardUI {
 
     // update internal board state and render
     updateState(boardStr) {
-        let board_chars = boardStr.split('');
-        for (let i = 0; i < ROWS * COLUMNS; i++) {
-            let square = this.state[i];
+        // string format: each square is represented by a character, all separated by ,
+        let board_chars = boardStr.split(',');
+        if (board_chars.length != 64) return false;
+
+        for (let i = 0; i < 64; i++) {
+            if (!this.isPieceChar(board_chars[i])) return false;
+        }
+
+        for (let i = 0; i < 64; i++) {
+            let square = this.squares[i];
             if (square.piece !== board_chars[i]) {
                 square.piece = board_chars[i];
                 square.img_update_needed = true;
             }
         }
+
         this.renderPieces();
-        this.renderHighlights();
+        return true;
     }
 
     // re-render entire board with new pieces
     renderPieces() {
-        for (let i = 0; i < this.state.length; i++) {
-            let square = this.state[i];
+        for (let i = 0; i < this.squares.length; i++) {
+            let square = this.squares[i];
 
             if (square.img_update_needed) {
                 if (square.piece == "-") {
@@ -89,53 +113,56 @@ class BoardUI {
         }
     }
 
-    //render highlights
-    async renderHighlights() {
-        let res = await fetch(`${this.serverUrl}/highlights`);
-        let highlight_string = await res.text();
-
-        // clear existing highlights
-        for (let i = 0; i < this.state.length; i++) {
-            let square = this.state[i];
-            square.highlight_dom.className = "board__square__highlight";
+    // respond to user clicking on board
+    async selectSquare(square_index) {
+        // if no square is currently selected, select this one
+        if (this.selected_square === -1) {
+            this.selected_square = square_index;
         }
 
-        let categories = highlight_string.split('/');
-
-        for (let i = 0; i < categories.length; i++) {
-            let category = categories[i];
-            let classname;
-            if (i == 0) classname = "selected";
-            if (i == 1) classname = "freemove";
-            if (i == 2) classname = "capture";
-            if (i == 3) classname = "previous";
-
-            if (classname == undefined) continue;
-
-            for (let j = 0; j < 64; j++) {
-                if (category[j] == '1') {
-                    let square = this.state[j];
-                    try {
-                        square.highlight_dom.classList.add(classname);
-                    }
-                    catch (err) {
-                        console.error("Failed to load highlight:", err, i, classname);
-                    }
-                }
+        // otherwise, 2 squares have now been selected, we can make a move
+        else {
+            let made_move = await this.sendMove(this.selected_square, square_index);
+            if (made_move) {
+                this.previous_from_square = this.selected_square;
+                this.previous_to_square = square_index;
             }
+            this.selected_square = -1;
         }
     }
 
-    // send the selection of a square to server and refresh the board
-    async sendSelect(squareStr) {
-        try {   
-            await fetch(`${this.serverUrl}/click`, {
-                method: "POST",
-                body: squareStr
-            });
+    // send move to server and verify that the move was executed. if yes, update the board
+    async sendMove(from_square, to_square) {
+        let from_string = from_square.toString();
+        let to_string = to_square.toString();
+
+        if (from_string.length === 1) from_string = "0" + from_string;
+        if (to_string.length === 1) to_string = "0" + to_string;
+
+        let message = from_string + ',' + to_string;
+
+        const response = await fetch(`${this.server_url}/move`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },  // Simple content type
+            body: message
+        });
+        const text = await response.text();
+
+        if (text === "ERROR") {
+            console.error("Failed to send move, message from server unclear.");
+            return false;
+        }
+        else if (text === "FAIL") {
+            console.log("Invalid move!"); // replace this with some form of audio or visual response (to be added)
+            return false;
+        }
+        else if (text === "OK") {
             await this.getBoard();
-        } catch (err) {
-            console.error("Failed to send move:", err, squareStr);
+            return true;
+        }
+        else {
+            console.error("Unknown response message: " + text);
+            return false;
         }
     }
 }
@@ -143,5 +170,3 @@ class BoardUI {
 // create one instance of the board
 const boardUI = new BoardUI("board", "http://localhost:8080");
 boardUI.getBoard();
-boardUI.renderPieces();
-boardUI.renderHighlights();
