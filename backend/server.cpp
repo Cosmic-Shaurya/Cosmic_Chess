@@ -473,19 +473,19 @@ public:
         uint64_t friendly_mask = is_white_turn ? white_bitboard : black_bitboard;
         uint64_t enemy_mask = is_white_turn ? black_bitboard : white_bitboard;
 
-        int king_square = is_white_turn ? white_king_pos : black_king_pos;
-        int enemy_base = is_white_turn ? BLACK_PAWN : WHITE_PAWN;
+        int enemy_king_square = is_white_turn ? black_king_pos : white_king_pos;
+        int friendly_base = is_white_turn ? WHITE_PAWN : BLACK_PAWN;
 
-        /* King pretends to be X piece and see if he sees another X piece from the enemy side.
-        if no-> this move is legal.
-        if yes-> king must be getting attacked by X piece. this move is not valid. */
+        /* Enemy king pretends to be X piece and see if he sees another X piece from the our side.
+        if no-> all good.
+        if yes-> Enemy king must be getting attacked by X piece. last move made by the enemy must not have been valid. */
 
-        if (pawnMoveMask(king_square, friendly_mask, enemy_mask, not_moved_bitboard, is_white_turn) & bitboards[enemy_base + 0]) return false;
-        if (knightMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 1]) return false;
-        if (bishopMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 2]) return false;
-        if (rookMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 3]) return false;
-        if (queenMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 4]) return false;
-        if (kingMoveMask(king_square, friendly_mask, enemy_mask) & bitboards[enemy_base + 5]) return false;
+        if (pawnMoveMask(enemy_king_square, enemy_mask, friendly_mask, not_moved_bitboard, is_white_turn) & bitboards[friendly_base + 0]) return false;
+        if (knightMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 1]) return false;
+        if (bishopMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 2]) return false;
+        if (rookMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 3]) return false;
+        if (queenMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 4]) return false;
+        if (kingMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 5]) return false;
 
         return true;
     }
