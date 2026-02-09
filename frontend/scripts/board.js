@@ -4,8 +4,14 @@ import { pieceToImageName } from "./notation.js";
 class BoardUI {
     constructor(board_elementId, server_url) {
 
+        this.selected_square = -1;
+        this.previous_from_square = -1;
+        this.previous_to_square = -1;
+
         this.board_element = document.getElementById(board_elementId);
         this.server_url = server_url;
+        this.board_json = "";
+
         this.squares = [];
 
         for (let j = 0; j < 8; j++) {
@@ -15,21 +21,20 @@ class BoardUI {
                 this.board_element.append(square.square_dom);
             }
         }
-
-        this.selected_square = -1;
-        this.previous_from_square = -1;
-        this.previous_to_square = -1;
     }
 
     makeSquareDOM(i, j) {
         const square = {    
             square_dom: element("div", "board__square"),
+            highlight_overlay: element("div", "board__square__highlight"),
             piece: "-",
             piece_img: element("img", "piece"),
-            img_update_needed: true,
             i: i,
             j: j
         }
+
+        square.piece_img.src = pieceToImageName("-");
+        square.piece_img.style.display = "none";
 
         if ((i + j) % 2 == 1) {
             square.square_dom.classList.add("white");
@@ -44,6 +49,7 @@ class BoardUI {
         });
 
         square.square_dom.append(square.piece_img);
+        square.square_dom.append(square.highlight_overlay);
         return square;  
     }
 
@@ -57,60 +63,41 @@ class BoardUI {
 
     }
 
-    // fetch the full board from the C++ server
-    async getBoard() {
+    // fetch the board json from server
+    async getBoardJSON() {
         try {
             const res = await fetch(`${this.server_url}/board`);
-            const text = await res.text();
-            let successful_update = this.updateState(text);
-
-            if (!successful_update) {
-                console.error("Failed to update board, message from server unclear.");
-            }
-        } catch (err) {
-            console.error("Failed to fetch board:", err);
+            const data = await res.json();
+            this.board_json = data;
+        } 
+        catch (err) {
+            console.error("Failed to fetch board json:", err);
         }
     }
 
     // update internal board state and render
-    updateState(boardStr) {
-        // string format: each square is represented by a character, all separated by ,
-        let board_chars = boardStr.split(',');
-        if (board_chars.length != 64) return false;
-
-        for (let i = 0; i < 64; i++) {
-            if (!this.isPieceChar(board_chars[i])) return false;
-        }
+    async updateState() {
+        await this.getBoardJSON();
 
         for (let i = 0; i < 64; i++) {
             let square = this.squares[i];
-            if (square.piece !== board_chars[i]) {
-                square.piece = board_chars[i];
-                square.img_update_needed = true;
-            }
-        }
 
-        this.renderPieces();
-        return true;
-    }
+            if (square.piece !== this.board_json["board"][i]) {
+                square.piece = this.board_json["board"][i];
 
-    // re-render entire board with new pieces
-    renderPieces() {
-        for (let i = 0; i < this.squares.length; i++) {
-            let square = this.squares[i];
-
-            if (square.img_update_needed) {
                 if (square.piece == "-") {
                     square.piece_img.style.display = "none";
                     square.piece_img.src = "";
                 }
+
                 else {
                     square.piece_img.style.display = "block";
                     square.piece_img.src = "./frontend/images/pieces/" + pieceToImageName(square.piece);
                 }
-                square.img_update_needed = false;
             }
         }
+
+        return true;
     }
 
     // respond to user clicking on board
@@ -118,6 +105,7 @@ class BoardUI {
         // if no square is currently selected, select this one
         if (this.selected_square === -1) {
             this.selected_square = square_index;
+            this.squares[square_index].highlight_overlay.classList.add("selected");
         }
 
         // otherwise, 2 squares have now been selected, we can make a move
@@ -127,6 +115,7 @@ class BoardUI {
                 this.previous_from_square = this.selected_square;
                 this.previous_to_square = square_index;
             }
+            this.squares[this.selected_square].highlight_overlay.classList.remove("selected");
             this.selected_square = -1;
         }
     }
@@ -157,7 +146,7 @@ class BoardUI {
             return false;
         }
         else if (text === "OK") {
-            await this.getBoard();
+            await this.updateState();
             return true;
         }
         else {
@@ -169,4 +158,4 @@ class BoardUI {
 
 // create one instance of the board
 const boardUI = new BoardUI("board", "http://localhost:8080");
-boardUI.getBoard();
+boardUI.updateState();

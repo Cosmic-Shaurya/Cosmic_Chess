@@ -1,9 +1,10 @@
 #include <iostream>
 #include <vector>
 #include <unordered_map>
-#include <cassert>
+#include "json.hpp"
 #include "httplib.h"
 
+using json = nlohmann::json;
 using namespace httplib;
 using namespace std;
 
@@ -573,15 +574,23 @@ public:
         return true;
     }
 
-    // string format: each square is represented by a character, all seperated by ,
-    string getBoardString() {
-        string s = "";
-        const int* piece_array = board.pieces;
+    // get all details of current position as json
+    string getBoardJSON() {
+        json message;
+        
+        vector<string> board_data;
         for (int i = 0; i < 64; i++) {
-            s += translateNumberToPiece(piece_array[i]);
-            if (i != 63) s += ",";
+            board_data.push_back(std::string(1, translateNumberToPiece(board.pieces[i])));
         }
-        return s;
+        message["board"] = board_data;
+
+        vector<vector<int>> possible_moves_data(64, vector<int>(0, 0));
+        for (auto& [_, move_result] : possible_moves) {
+            possible_moves_data[move_result.move.from].push_back(move_result.move.to);
+        }
+        message["moves"] = possible_moves_data;
+
+        return message.dump();
     }
 };
 
@@ -596,7 +605,7 @@ int main() {
         res.set_header("Access-Control-Allow-Origin", "*");
 
         // string format: each square is represented by a character, all seperated by /
-        string message = game.getBoardString();
+        string message = game.getBoardJSON();
         res.set_content(message, "text/plain");
     });
 

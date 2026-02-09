@@ -27,7 +27,7 @@ body {
     background-color: rgba(216, 58, 255, 0.2);
 }
 
-.board__square__highlight.freemove {
+.board__square__highlight.move {
     background-color: rgba(11, 213, 58, 0.2);
 }
 
@@ -35,6 +35,6 @@ body {
     background-color: rgba(215, 34, 18, 0.2);
 }
 
-.board__square__highwhite.selected {
+.board__square__highlight.selected {
     background-color: rgba(247, 215, 32, 0.2);
 }

@@ -1,5 +1,5 @@
 export function pieceToImageName(piece) { 
-    if (piece === "-") return null; // empty square
+    if (piece === "-") return ""; // empty square
 
     const isWhite = piece === piece.toUpperCase();
     const color = isWhite ? "w" : "b";
