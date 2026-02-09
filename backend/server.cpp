@@ -442,7 +442,7 @@ public:
 
             new_bitboards[moved_piece] &= ~getCellmask(move.from);
             new_bitboards[moved_piece] |= getCellmask(move.to);
-            new_bitboards[killed_piece] &= ~getCellmask(move.to);
+            if (killed_piece != EMPTY) new_bitboards[killed_piece] &= ~getCellmask(move.to);
 
             if (isBlack(moved_piece)) {
                 new_black_bitboard &= ~getCellmask(move.from);
@@ -570,7 +570,7 @@ public:
         MoveResult move_result = iterator->second;
         board = move_result.board;
         regeneratePossibleMoves();
-
+        
         return true;
     }
 
