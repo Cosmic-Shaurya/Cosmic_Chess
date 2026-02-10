@@ -470,6 +470,7 @@ public:
         }
     }
 
+    // check if you are able to attack the enemy king. if yes, last move from them was invalid
     bool isKingSafe() const {
         uint64_t friendly_mask = is_white_turn ? white_bitboard : black_bitboard;
         uint64_t enemy_mask = is_white_turn ? black_bitboard : white_bitboard;
@@ -481,7 +482,7 @@ public:
         if no-> all good.
         if yes-> Enemy king must be getting attacked by X piece. last move made by the enemy must not have been valid. */
 
-        if (pawnMoveMask(enemy_king_square, enemy_mask, friendly_mask, not_moved_bitboard, is_white_turn) & bitboards[friendly_base + 0]) return false;
+        if (pawnMoveMask(enemy_king_square, enemy_mask, friendly_mask, not_moved_bitboard, !is_white_turn) & bitboards[friendly_base + 0]) return false;
         if (knightMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 1]) return false;
         if (bishopMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 2]) return false;
         if (rookMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 3]) return false;
@@ -584,9 +585,12 @@ public:
         }
         message["board"] = board_data;
 
-        vector<vector<int>> possible_moves_data(64, vector<int>(0, 0));
+        vector<vector<json>> possible_moves_data(64);
         for (auto& [_, move_result] : possible_moves) {
-            possible_moves_data[move_result.move.from].push_back(move_result.move.to);
+            json json_info;
+            json_info["to"] = move_result.move.to;
+            json_info["is_capture"] = (move_result.move.captured_piece != EMPTY);
+            possible_moves_data[move_result.move.from].push_back(json_info);
         }
         message["moves"] = possible_moves_data;
 

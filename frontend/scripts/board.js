@@ -5,8 +5,9 @@ class BoardUI {
     constructor(board_elementId, server_url) {
 
         this.selected_square = -1;
-        this.previous_from_square = -1;
-        this.previous_to_square = -1;
+        this.previous_squares = [-1, -1];
+        this.freemove_squares = [];
+        this.capture_squares = [];
 
         this.board_element = document.getElementById(board_elementId);
         this.server_url = server_url;
@@ -20,6 +21,16 @@ class BoardUI {
                 this.squares.push(square);
                 this.board_element.append(square.square_dom);
             }
+        }
+    }
+
+    highlightSquare(square_index, highlight, remove = false) {
+        if (square_index < 0 || square_index >= 64) return;
+        if (remove) {
+            this.squares[square_index].highlight_overlay.classList.remove(highlight);
+        }
+        else {
+            this.squares[square_index].highlight_overlay.classList.add(highlight);
         }
     }
 
@@ -45,7 +56,7 @@ class BoardUI {
 
         square.square_dom.addEventListener("click", async () => {
             let square_index = 8 * j + i;
-            await this.selectSquare(square_index);
+            await this.clickSquare(square_index);
         });
 
         square.square_dom.append(square.piece_img);
@@ -101,20 +112,50 @@ class BoardUI {
     }
 
     // respond to user clicking on board
-    async selectSquare(square_index) {
+    async clickSquare(square_index) {
         // if no square is currently selected, select this one
         if (this.selected_square === -1) {
             this.selected_square = square_index;
             this.squares[square_index].highlight_overlay.classList.add("selected");
+            
+            this.freemove_squares = [];
+            this.capture_squares = [];
+
+            this.board_json["moves"][this.selected_square].forEach((move_info) => {
+                if (move_info["is_capture"]) this.capture_squares.push(move_info["to"]);
+                else this.freemove_squares.push(move_info["to"]);
+            })
+
+            this.freemove_squares.forEach((square) => {
+                this.highlightSquare(square, "freemove");
+            });
+            this.capture_squares.forEach((square) => {
+                this.highlightSquare(square, "capture");
+            });
         }
 
         // otherwise, 2 squares have now been selected, we can make a move
         else {
+            this.freemove_squares.forEach((square) => {
+                this.highlightSquare(square, "freemove", true);
+            });
+            this.capture_squares.forEach((square) => {
+                this.highlightSquare(square, "capture", true);
+            });
+            
             let made_move = await this.sendMove(this.selected_square, square_index);
+
             if (made_move) {
-                this.previous_from_square = this.selected_square;
-                this.previous_to_square = square_index;
+                this.highlightSquare(this.previous_squares[0], "previous", true);
+                this.highlightSquare(this.previous_squares[1], "previous", true);
+
+                this.previous_squares[0] = this.selected_square;
+                this.previous_squares[1] = square_index;
+
+                this.highlightSquare(this.previous_squares[0], "previous");
+                this.highlightSquare(this.previous_squares[1], "previous");
             }
+
             this.squares[this.selected_square].highlight_overlay.classList.remove("selected");
             this.selected_square = -1;
         }
