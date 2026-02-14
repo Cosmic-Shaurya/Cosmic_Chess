@@ -64,22 +64,22 @@ int translatePieceToNumber(char c) {
 }
 
 // translate piece number to piece character based on aforementioned convention
-char translateNumberToPiece(int i) {
-    if (i == BLACK_PAWN) return 'p';
-    if (i == BLACK_KNIGHT) return 'n';
-    if (i == BLACK_BISHOP) return 'b';
-    if (i == BLACK_ROOK) return 'r';
-    if (i == BLACK_QUEEN) return 'q';
-    if (i == BLACK_KING) return 'k';
+string translateNumberToPiece(int i) {
+    if (i == BLACK_PAWN) return "p";
+    if (i == BLACK_KNIGHT) return "n";
+    if (i == BLACK_BISHOP) return "b";
+    if (i == BLACK_ROOK) return "r";
+    if (i == BLACK_QUEEN) return "q";
+    if (i == BLACK_KING) return "k";
 
-    if (i == WHITE_PAWN) return 'P';
-    if (i == WHITE_KNIGHT) return 'N';
-    if (i == WHITE_BISHOP) return 'B';
-    if (i == WHITE_ROOK) return 'R';
-    if (i == WHITE_QUEEN) return 'Q';
-    if (i == WHITE_KING) return 'K';
-    
-    return '-';
+    if (i == WHITE_PAWN) return "P";
+    if (i == WHITE_KNIGHT) return "N";
+    if (i == WHITE_BISHOP) return "B";
+    if (i == WHITE_ROOK) return "R";
+    if (i == WHITE_QUEEN) return "Q";
+    if (i == WHITE_KING) return "K";
+
+    return "-";
 }
 
 // get bitboard mask for a given square
@@ -142,16 +142,8 @@ uint64_t pawnMoveMask(int from, uint64_t friendly_mask, uint64_t enemy_mask, uin
 
     uint64_t move_mask = 0;
 
-    if ((y + delta < 8 && y + delta >= 0) 
-        && !(occupied & getCellmask(x, y + delta))) { // no piece in front
-
+    if ((y + delta < 8 && y + delta >= 0) && !(occupied & getCellmask(x, y + delta))) { // no piece in front
         move_mask |= getCellmask(x, y + delta);
-        
-        if ((y + 2 * delta < 8 && y + 2 * delta >= 0) && (not_moved_mask & getCellmask(x, y)) 
-        && !(occupied & getCellmask(x, y + 2 * delta))) { // 2 space jump, only allowed if pawn hasnt already moved
-
-            move_mask |= getCellmask(x, y + 2 * delta);
-        }
     }
 
     if (y + delta >= 0 && y + delta < 8) {
@@ -339,7 +331,22 @@ public:
         this->to = to;
         this->moving_piece = moving_piece;
         this->captured_piece = captured_piece;
-        this->move_type = move_type; // 0 = normal move, 1 = kingside castling, 2 = queenside castling
+        this->move_type = move_type; 
+        /*
+         0 = normal move
+         1 = kingside castling, 2 = queenside castling
+         3 = pawn initial jump, 4 = en passant
+        */
+    }
+
+    string getMoveJSON() {
+        json message;
+        message["from"] = from;
+        message["to"] = to;
+        message["moving_piece"] = translateNumberToPiece(moving_piece);
+        message["captured_piece"] = translateNumberToPiece(captured_piece);
+        message["move_type"] = move_type;
+        return message.dump();
     }
 };
 
@@ -356,6 +363,8 @@ public:
     bool is_white_turn;
     int white_king_pos;
     int black_king_pos;
+
+    int en_passant_square; // if not -1, this square is vulnerable for en passant for 1 ply
 
     // default constructor
     Board(const char raw_starting_board[64]) {
@@ -391,11 +400,13 @@ public:
             if (pieces[i] == WHITE_KING) white_king_pos = i;
             if (pieces[i] == BLACK_KING) black_king_pos = i;
         }
+
+        en_passant_square = -1;
     }
 
-    // specialzied constructor to directly set values
+    // specialized constructor to directly set values
     Board(int pieces[64], uint64_t bitboards[12], uint64_t black_bitboard, uint64_t white_bitboard, uint64_t not_moved_bitboard,
-        bool is_white_turn, int white_king_pos, int black_king_pos) {
+        bool is_white_turn, int white_king_pos, int black_king_pos, int en_passant_square) {
 
         for (int i = 0; i < 64; i++) this->pieces[i] = pieces[i];
         for (int i = 0; i < 12; i++) this->bitboards[i] = bitboards[i];
@@ -407,12 +418,14 @@ public:
         this->is_white_turn = is_white_turn;
         this->white_king_pos = white_king_pos;
         this->black_king_pos = black_king_pos;
+
+        this->en_passant_square = en_passant_square;
     }
 
     // creates a new board derived from this one based on a move (essentially an update in position)
     Board boardAfterMove(Move move) const {
         // normal moves
-        if (move.move_type == 0) {
+        if (move.move_type == 0 || move.move_type == 3) {
             // pieces
             int new_pieces[64];
             for (int i = 0; i < 64; i++) new_pieces[i] = pieces[i];
@@ -461,8 +474,17 @@ public:
             new_not_moved_bitboard &= ~getCellmask(move.from);
             new_not_moved_bitboard &= ~getCellmask(move.to);
 
+            int new_en_passant_square;
+            if (move.move_type == 3) {
+                if (is_white_turn) new_en_passant_square = move.to + 8;
+                else new_en_passant_square = move.to - 8;
+            }
+            else {
+                new_en_passant_square = -1;
+            }
+
             return Board(new_pieces, new_bitboards, new_black_bitboard, new_white_bitboard, new_not_moved_bitboard, 
-                !is_white_turn, new_white_king_pos, new_black_king_pos);
+                !is_white_turn, new_white_king_pos, new_black_king_pos, new_en_passant_square);
         }
 
         // castling
@@ -518,17 +540,61 @@ public:
             new_not_moved_bitboard &= ~getCellmask(curr_king_square);
             new_not_moved_bitboard &= ~getCellmask(curr_rook_square);
 
+            int new_en_passant_square = -1;
+
             return Board(new_pieces, new_bitboards, new_black_bitboard, new_white_bitboard, new_not_moved_bitboard, 
-                !is_white_turn, new_white_king_pos, new_black_king_pos);
+                !is_white_turn, new_white_king_pos, new_black_king_pos, new_en_passant_square);
         }
 
-        // for other special moves. to be added later
+        // en passant
+
+        else if (move.move_type == 4) {
+            int killed_pawn_square = move.to + (is_white_turn ? 8 : -8);
+
+            int new_pieces[64];
+            for (int i = 0; i < 64; i++) new_pieces[i] = pieces[i];
+            new_pieces[killed_pawn_square] = EMPTY;
+            new_pieces[move.to] = is_white_turn ? WHITE_PAWN : BLACK_PAWN;
+            new_pieces[move.from] = EMPTY;
+
+            uint64_t new_bitboards[12];
+            for (int i = 0; i < 12; i++) new_bitboards[i] = bitboards[i];
+            new_bitboards[is_white_turn ? WHITE_PAWN : BLACK_PAWN] &= ~getCellmask(move.from);
+            new_bitboards[is_white_turn ? WHITE_PAWN : BLACK_PAWN] |= getCellmask(move.to);
+            new_bitboards[is_white_turn ? BLACK_PAWN : WHITE_PAWN] &= ~getCellmask(killed_pawn_square);
+
+            uint64_t new_black_bitboard = black_bitboard;
+            uint64_t new_white_bitboard = white_bitboard;
+            if (is_white_turn) {
+                new_white_bitboard &= ~getCellmask(move.from);
+                new_white_bitboard |= getCellmask(move.to);
+                new_black_bitboard &= ~getCellmask(killed_pawn_square);
+            }
+            else {
+                new_black_bitboard &= ~getCellmask(move.from);
+                new_black_bitboard |= getCellmask(move.to);
+                new_white_bitboard &= ~getCellmask(killed_pawn_square);
+            }
+
+            uint64_t new_not_moved_bitboard = not_moved_bitboard;
+            new_not_moved_bitboard &= ~getCellmask(move.from);
+            new_not_moved_bitboard &= ~getCellmask(killed_pawn_square);
+
+            int new_white_king_pos = white_king_pos;
+            int new_black_king_pos = black_king_pos;
+            int new_en_passant_square = -1;
+
+            return Board(new_pieces, new_bitboards, new_black_bitboard, new_white_bitboard, new_not_moved_bitboard, 
+                !is_white_turn, new_white_king_pos, new_black_king_pos, new_en_passant_square);
+        }
+
+        // to be added later
         else { 
             return Board(STARTING_BOARD);
         }
     }
 
-    // check if a given square is under enemy attack (enemy with respect to whose turn it is)
+    // check if a given square is under enemy attack (enemy with respect to OUR turn)
     bool isSquareSafe (int square, bool invert_turn = false) const {
         bool turn = invert_turn ? !is_white_turn : is_white_turn;
 
@@ -578,7 +644,6 @@ public:
 
     // returns vector of possible MoveResults after a legal move from a piece on 'square'
     vector<MoveResult> possibleMovesFromSquare(int square) const {
-        cout.flush();
         vector<MoveResult> possible_moves;
         int piece = board.pieces[square];
         if (isEmpty(piece) || (isWhite(piece) != board.is_white_turn)) return possible_moves;
@@ -589,6 +654,8 @@ public:
         uint64_t friendly_mask = board.is_white_turn ? board.white_bitboard : board.black_bitboard;
         uint64_t enemy_mask = board.is_white_turn ? board.black_bitboard : board.white_bitboard;
         uint64_t occupied_mask = friendly_mask | enemy_mask;
+
+        int king_pos = board.is_white_turn ? board.white_king_pos : board.black_king_pos;
 
         if (piece == WHITE_PAWN || piece == BLACK_PAWN) move_mask = pawnMoveMask(square, friendly_mask, enemy_mask, board.not_moved_bitboard, board.is_white_turn);
         if (piece == WHITE_KNIGHT || piece == BLACK_KNIGHT) move_mask = knightMoveMask(square, friendly_mask, enemy_mask);
@@ -643,6 +710,57 @@ public:
             }
         }
 
+        // pawn initial jump
+
+        if (piece == WHITE_PAWN || piece == BLACK_PAWN) {
+            int delta = board.is_white_turn ? -8 : 8;
+
+            if (board.not_moved_bitboard & getCellmask(square)) {
+                if (!(occupied_mask & (getCellmask(square + delta) | getCellmask(square + 2*delta)))) {
+
+                    Move move = Move(square, square + 2*delta, board.pieces[square], board.pieces[square + 2*delta], 3);
+                    Board new_board = board.boardAfterMove(move);
+
+                    if (new_board.isSquareSafe(king_pos, true)) {
+                        MoveResult move_result = MoveResult(new_board, move);
+                        possible_moves.push_back(move_result);  
+                    }               
+                }
+            }   
+        }
+    
+
+        // en passant
+
+        if (piece == WHITE_PAWN || piece == BLACK_PAWN) {
+            int delta = board.is_white_turn ? -8 : 8;
+            int x = square % 8;
+
+            if (x > 0) { // look left
+                if (square + delta - 1 == board.en_passant_square) {
+                    Move move = Move(square, square + delta - 1, board.pieces[square], board.pieces[board.en_passant_square - delta], 4);
+                    Board new_board = board.boardAfterMove(move);
+
+                    if (new_board.isSquareSafe(king_pos, true)) {
+                        MoveResult move_result = MoveResult(new_board, move);
+                        possible_moves.push_back(move_result);
+                    }
+                }
+            }
+
+            if (x < 7) { // look right
+                if (square + delta + 1 == board.en_passant_square) {
+                    Move move = Move(square, square + delta + 1, board.pieces[square], board.pieces[board.en_passant_square - delta], 4);
+                    Board new_board = board.boardAfterMove(move);
+
+                    if (new_board.isSquareSafe(king_pos, true)) {
+                        MoveResult move_result = MoveResult(new_board, move);
+                        possible_moves.push_back(move_result);
+                    }
+                }
+            }
+        }
+
         return possible_moves;
     }
 
@@ -657,18 +775,18 @@ public:
         }
     }
     
-    // return false if move is illegal. otherwise update current board and return true
-    bool makeMove(int from, int to) { 
+    // return false if move is illegal. return json of move result if move is legal, else return empty string
+    string makeMove(int from, int to) { 
         int key = encodeCoordinates(from, to);
 
         auto iterator = possible_moves.find(key);
-        if (iterator == possible_moves.end()) return false;
+        if (iterator == possible_moves.end()) return "";
 
         MoveResult move_result = iterator->second;
         board = move_result.board;
         regeneratePossibleMoves();
         
-        return true;
+        return move_result.move.getMoveJSON();
     }
 
     // get all details of current position as json
@@ -677,7 +795,7 @@ public:
         
         vector<string> board_data;
         for (int i = 0; i < 64; i++) {
-            board_data.push_back(std::string(1, translateNumberToPiece(board.pieces[i])));
+            board_data.push_back(translateNumberToPiece(board.pieces[i]));
         }
         message["board"] = board_data;
 
@@ -706,31 +824,42 @@ int main() {
 
         // string format: each square is represented by a character, all seperated by /
         string message = game.getBoardJSON();
-        res.set_content(message, "text/plain");
+        res.set_content(message, "application/json");
     });
 
     // respond to move requests
     server.Post("/move", [&game](const Request& req, Response& res) {
         res.set_header("Access-Control-Allow-Origin", "*");
 
+        string status;
+        json message;
+
         // message format: from,to where from and to are 2 digit numbers
         if ((req.body.size() != 5 || req.body[2] != ',' || !isdigit(req.body[0]) || !isdigit(req.body[1]) || !isdigit(req.body[3]) || !isdigit(req.body[4]))) {
-            res.set_content("ERROR", "text/plain"); // format is incorrect. return error
-            return;
+            status = "ERROR"; // format is incorrect. return error
         }
         
-        int from = stoi(req.body.substr(0, 2));
-        int to = stoi(req.body.substr(3, 2));
+        else {
+            int from = stoi(req.body.substr(0, 2));
+            int to = stoi(req.body.substr(3, 2));
 
-        if (from < 0 || from > 63 || to < 0 || to > 63) {
-            res.set_content("ERROR", "text/plain"); // coordinates are out of bounds. return error
-            return;
+            if (from < 0 || from > 63 || to < 0 || to > 63) {
+                status = "ERROR"; // coordinates are out of bounds. return error
+            }
+
+            else {
+                string move_data = game.makeMove(from, to); // returns false if move is illegal
+                if (move_data == "") status = "ILLEGAL";
+                else {
+                    status = "SUCCESS";
+                    message["move_data"] = move_data;
+                }
+            }
         }
 
-        bool made_move = game.makeMove(from, to); // returns false if move is illegal
-
-        if (made_move) res.set_content("OK", "text/plain");
-        else res.set_content("FAIL", "text/plain");
+        message["status"] = status;
+        if (status != "SUCCESS") message["move_data"] = "";
+        res.set_content(message.dump(), "application/json");
     });
 
     cout << "Server running at http://localhost:8080" << endl;

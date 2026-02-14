@@ -2,10 +2,15 @@
 
 All notable changes to this project will be documented here.
 
+## [0.1.4] - 2026-02-14
+### Added
+- Sound effects
+- En passant is now possible
+
 ## [0.1.3] - 2026-02-14
 ### Added
 - Castling is now possible
-- Completely reworked client-server interaction
+- Completely reworked client-server interaction and server handling of move generation
 
 ## [0.1.2] - 2026-02-04
 ### Added

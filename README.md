@@ -10,10 +10,9 @@ This project is currently a prototype. Some chess rules and features are not yet
 - C++ backend server using httplib
 
 ## Planned Features (Short Term)
-- En passant
 - Pawn promotion
-- Castling
 - Checkmate and game over indication
+- UI for indication of whose turn it is and timer
 
 ## Planned (Long Term)
 - Multiplayer networking

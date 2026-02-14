@@ -6,16 +6,19 @@ const sounds = {
     capture: new Audio("./frontend/sounds/capture.mp3"),
     castling: new Audio("./frontend/sounds/castling.mp3"),
 
-    playSound(sound) {
-        sound.currentTime = 0; // restart from beginning
+    play(name) {
+        const sound = this[name];
+        sound.currentTime = 0; // if sound were already playing, restart it
         sound.play();
     }
 };
 
 for (let sound in sounds) {
-    sounds[sound].volume = 0.5;
-    sounds[sound].preload = "auto";
-    sounds[sound].load();
+    if (sound instanceof Audio) {
+        sounds[sound].volume = 0.3;
+        sounds[sound].preload = "auto";
+        sounds[sound].load();
+    }
 }
 
 class BoardUI {
@@ -38,16 +41,6 @@ class BoardUI {
                 this.squares.push(square);
                 this.board_element.append(square.square_dom);
             }
-        }
-    }
-
-    highlightSquare(square_index, highlight, remove = false) {
-        if (square_index < 0 || square_index >= 64) return;
-        if (remove) {
-            this.squares[square_index].highlight_overlay.classList.remove(highlight);
-        }
-        else {
-            this.squares[square_index].highlight_overlay.classList.add(highlight);
         }
     }
 
@@ -81,14 +74,14 @@ class BoardUI {
         return square;  
     }
 
-    // check if a character is a valid piece character
-    isPieceChar(char) {
-        let is_piece =  
-            char == "R" || char == "N" || char == "B" || char == "Q" || char == "K" || char == "P" ||
-            char == "r" || char == "n" || char == "b" || char == "q" || char == "k" || char == "p" ||
-            char == "-";
-        return is_piece;
+    addHighlightSquare(square_index, highlight) {
+        if (square_index < 0 || square_index >= 64) return;
+        this.squares[square_index].highlight_overlay.classList.add(highlight);
+    }
 
+    removeHighlightSquare(square_index, highlight) {
+        if (square_index < 0 || square_index >= 64) return;
+        this.squares[square_index].highlight_overlay.classList.remove(highlight);
     }
 
     // fetch the board json from server
@@ -100,6 +93,103 @@ class BoardUI {
         } 
         catch (err) {
             console.error("Failed to fetch board json:", err);
+        }
+    }
+
+    // respond to user clicking on board
+    async clickSquare(square_index) {
+        // if no square is currently selected, select this one
+        if (this.selected_square === -1) {
+            this.selected_square = square_index;
+            this.squares[square_index].highlight_overlay.classList.add("selected");
+            
+            this.freemove_squares = [];
+            this.capture_squares = [];
+
+            this.board_json["moves"][this.selected_square].forEach((move_info) => {
+                if (move_info["is_capture"]) this.capture_squares.push(move_info["to"]);
+                else this.freemove_squares.push(move_info["to"]);
+            })
+
+            this.freemove_squares.forEach((square) => {
+                this.addHighlightSquare(square, "freemove");
+            });
+            this.capture_squares.forEach((square) => {
+                this.addHighlightSquare(square, "capture");
+            });
+        }
+
+        // otherwise, 2 squares have now been selected, we can make a move
+        else {
+            this.freemove_squares.forEach((square) => {
+                this.removeHighlightSquare(square, "freemove");
+            });
+            this.capture_squares.forEach((square) => {
+                this.removeHighlightSquare(square, "capture");
+            });
+            
+            let made_move = await this.sendMove(this.selected_square, square_index);
+
+            if (made_move) {
+                this.removeHighlightSquare(this.previous_squares[0], "previous");
+                this.removeHighlightSquare(this.previous_squares[1], "previous");
+
+                this.previous_squares[0] = this.selected_square;
+                this.previous_squares[1] = square_index;
+
+                this.addHighlightSquare(this.previous_squares[0], "previous");
+                this.addHighlightSquare(this.previous_squares[1], "previous");
+            }
+
+            this.squares[this.selected_square].highlight_overlay.classList.remove("selected");
+            this.selected_square = -1;
+        }
+    }
+
+    // send move to server and verify that the move was executed. if yes, update the board
+    async sendMove(from_square, to_square) {
+        let from_string = from_square.toString();
+        let to_string = to_square.toString();
+
+        if (from_string.length === 1) from_string = "0" + from_string;
+        if (to_string.length === 1) to_string = "0" + to_string;
+
+        let message = from_string + ',' + to_string;
+
+        const response = await fetch(`${this.server_url}/move`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },  // Simple content type
+            body: message
+        });
+        const text = await response.json();
+        const status = text["status"];
+
+        if (status === "ERROR") {
+            console.error("Failed to send move, message from server unclear.");
+            return false;
+        }
+        else if (status === "ILLEGAL") {
+            console.log("Invalid move!"); // replace this with some form of audio or visual response (to be added)
+            return false;
+        }
+        else if (status === "SUCCESS") {    
+            await this.updateState();
+
+            const move_data = JSON.parse(text["move_data"]);
+            const captured_piece = move_data["captured_piece"];
+            const move_type = move_data["move_type"];
+
+            console.log(move_data);
+
+            if (captured_piece !== "-") sounds.play("capture");
+            else if (move_type === 1 || move_type === 2) sounds.play("castling");
+            else sounds.play("move");
+
+            return true;
+        }
+        else {  
+            console.error("Unknown response message: " + status);
+            return false;
         }
     }
 
@@ -126,91 +216,6 @@ class BoardUI {
         }
         
         return true;
-    }
-
-    // respond to user clicking on board
-    async clickSquare(square_index) {
-        // if no square is currently selected, select this one
-        if (this.selected_square === -1) {
-            this.selected_square = square_index;
-            this.squares[square_index].highlight_overlay.classList.add("selected");
-            
-            this.freemove_squares = [];
-            this.capture_squares = [];
-
-            this.board_json["moves"][this.selected_square].forEach((move_info) => {
-                if (move_info["is_capture"]) this.capture_squares.push(move_info["to"]);
-                else this.freemove_squares.push(move_info["to"]);
-            })
-
-            this.freemove_squares.forEach((square) => {
-                this.highlightSquare(square, "freemove");
-            });
-            this.capture_squares.forEach((square) => {
-                this.highlightSquare(square, "capture");
-            });
-        }
-
-        // otherwise, 2 squares have now been selected, we can make a move
-        else {
-            this.freemove_squares.forEach((square) => {
-                this.highlightSquare(square, "freemove", true);
-            });
-            this.capture_squares.forEach((square) => {
-                this.highlightSquare(square, "capture", true);
-            });
-            
-            let made_move = await this.sendMove(this.selected_square, square_index);
-
-            if (made_move) {
-                this.highlightSquare(this.previous_squares[0], "previous", true);
-                this.highlightSquare(this.previous_squares[1], "previous", true);
-
-                this.previous_squares[0] = this.selected_square;
-                this.previous_squares[1] = square_index;
-
-                this.highlightSquare(this.previous_squares[0], "previous");
-                this.highlightSquare(this.previous_squares[1], "previous");
-            }
-
-            this.squares[this.selected_square].highlight_overlay.classList.remove("selected");
-            this.selected_square = -1;
-        }
-    }
-
-    // send move to server and verify that the move was executed. if yes, update the board
-    async sendMove(from_square, to_square) {
-        let from_string = from_square.toString();
-        let to_string = to_square.toString();
-
-        if (from_string.length === 1) from_string = "0" + from_string;
-        if (to_string.length === 1) to_string = "0" + to_string;
-
-        let message = from_string + ',' + to_string;
-
-        const response = await fetch(`${this.server_url}/move`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },  // Simple content type
-            body: message
-        });
-        const text = await response.text();
-
-        if (text === "ERROR") {
-            console.error("Failed to send move, message from server unclear.");
-            return false;
-        }
-        else if (text === "FAIL") {
-            console.log("Invalid move!"); // replace this with some form of audio or visual response (to be added)
-            return false;
-        }
-        else if (text === "OK") {
-            await this.updateState();
-            return true;
-        }
-        else {
-            console.error("Unknown response message: " + text);
-            return false;
-        }
     }
 }
 
