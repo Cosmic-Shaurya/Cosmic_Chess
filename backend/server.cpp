@@ -470,24 +470,25 @@ public:
         }
     }
 
-    // check if you are able to attack the enemy king. if yes, last move from them was invalid
-    bool isKingSafe() const {
-        uint64_t friendly_mask = is_white_turn ? white_bitboard : black_bitboard;
-        uint64_t enemy_mask = is_white_turn ? black_bitboard : white_bitboard;
+    // check if a given square is under enemy attack (enemy with respect to whose turn it is)
+    bool isSquareSafe (int square, bool invert_turn = false) const {
+        bool turn = invert_turn ? !is_white_turn : is_white_turn;
 
-        int enemy_king_square = is_white_turn ? black_king_pos : white_king_pos;
-        int friendly_base = is_white_turn ? WHITE_PAWN : BLACK_PAWN;
+        uint64_t friendly_mask = turn ? white_bitboard : black_bitboard;
+        uint64_t enemy_mask = turn ? black_bitboard : white_bitboard;
 
-        /* Enemy king pretends to be X piece and see if he sees another X piece from the our side.
+        int enemy_base = turn ? BLACK_PAWN : WHITE_PAWN;
+
+        /* pretend that piece is at square and see if it sees another X piece from the other side.
         if no-> all good.
-        if yes-> Enemy king must be getting attacked by X piece. last move made by the enemy must not have been valid. */
+        if yes-> square be getting attacked by X piece. */
 
-        if (pawnMoveMask(enemy_king_square, enemy_mask, friendly_mask, not_moved_bitboard, !is_white_turn) & bitboards[friendly_base + 0]) return false;
-        if (knightMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 1]) return false;
-        if (bishopMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 2]) return false;
-        if (rookMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 3]) return false;
-        if (queenMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 4]) return false;
-        if (kingMoveMask(enemy_king_square, enemy_mask, friendly_mask) & bitboards[friendly_base + 5]) return false;
+        if (pawnMoveMask(square, friendly_mask, enemy_mask, not_moved_bitboard, turn) & bitboards[enemy_base + 0]) return false;
+        if (knightMoveMask(square, friendly_mask, enemy_mask) & bitboards[enemy_base + 1]) return false;
+        if (bishopMoveMask(square, friendly_mask, enemy_mask) & bitboards[enemy_base + 2]) return false;
+        if (rookMoveMask(square, friendly_mask, enemy_mask) & bitboards[enemy_base + 3]) return false;
+        if (queenMoveMask(square, friendly_mask, enemy_mask) & bitboards[enemy_base + 4]) return false;
+        if (kingMoveMask(square, friendly_mask, enemy_mask) & bitboards[enemy_base + 5]) return false;
 
         return true;
     }
@@ -538,10 +539,10 @@ public:
             if (move_mask & getCellmask(i)) {
                 Move move = Move(square, i, board.pieces[square], board.pieces[i], 0);
                 Board new_board = board.boardAfterMove(move);
-
-                if (!new_board.isKingSafe()) continue;
-                // move and new_board destroyed since if block ends
-
+                
+                int enemy_king_pos = new_board.is_white_turn ? new_board.black_king_pos : new_board.white_king_pos;
+                if (!new_board.isSquareSafe(enemy_king_pos, true)) continue;
+                
                 MoveResult move_result = MoveResult(new_board, move);
                 possible_moves.push_back(move_result);
             }
