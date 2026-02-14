@@ -339,7 +339,7 @@ public:
         this->to = to;
         this->moving_piece = moving_piece;
         this->captured_piece = captured_piece;
-        this->move_type = move_type;
+        this->move_type = move_type; // 0 = normal move, 1 = kingside castling, 2 = queenside castling
     }
 };
 
@@ -411,12 +411,8 @@ public:
 
     // creates a new board derived from this one based on a move (essentially an update in position)
     Board boardAfterMove(Move move) const {
-        if (move.move_type != 0) {
-            // for special moves like castling, en passant and promotion. to be added later
-            return Board(STARTING_BOARD);
-        }
-
-        else {
+        // normal moves
+        if (move.move_type == 0) {
             // pieces
             int new_pieces[64];
             for (int i = 0; i < 64; i++) new_pieces[i] = pieces[i];
@@ -467,6 +463,68 @@ public:
 
             return Board(new_pieces, new_bitboards, new_black_bitboard, new_white_bitboard, new_not_moved_bitboard, 
                 !is_white_turn, new_white_king_pos, new_black_king_pos);
+        }
+
+        // castling
+        else if (move.move_type == 1 || move.move_type == 2) {
+            int curr_king_square = is_white_turn ? white_king_pos : black_king_pos;
+            int target_king_square = move.to;
+
+            int curr_rook_square = (move.move_type == 1) ? curr_king_square + 3 : curr_king_square - 4;
+            int target_rook_square = (move.move_type == 1) ? target_king_square - 1 : target_king_square + 1;
+
+            int new_pieces[64];
+            for (int i = 0; i < 64; i++) new_pieces[i] = pieces[i];
+            new_pieces[curr_king_square] = EMPTY;
+            new_pieces[target_king_square] = is_white_turn ? WHITE_KING : BLACK_KING;
+            new_pieces[curr_rook_square] = EMPTY;
+            new_pieces[target_rook_square] = is_white_turn ? WHITE_ROOK : BLACK_ROOK;
+
+            int new_white_king_pos;
+            int new_black_king_pos;
+            if (is_white_turn) {
+                new_white_king_pos = target_king_square;
+                new_black_king_pos = black_king_pos;
+            }
+            else {
+                new_white_king_pos = white_king_pos;
+                new_black_king_pos = target_king_square;
+            }
+
+            uint64_t new_bitboards[12];
+            for (int i = 0; i < 12; i++) new_bitboards[i] = bitboards[i];
+            new_bitboards[is_white_turn ? WHITE_KING : BLACK_KING] &= ~getCellmask(curr_king_square);
+            new_bitboards[is_white_turn ? WHITE_KING : BLACK_KING] |= getCellmask(target_king_square);
+            new_bitboards[is_white_turn ? WHITE_ROOK : BLACK_ROOK] &= ~getCellmask(curr_rook_square);
+            new_bitboards[is_white_turn ? WHITE_ROOK : BLACK_ROOK] |= getCellmask(target_rook_square);
+
+            uint64_t new_black_bitboard = black_bitboard;
+            uint64_t new_white_bitboard = white_bitboard;
+
+            if (is_white_turn) {
+                new_white_bitboard &= ~getCellmask(curr_king_square);
+                new_white_bitboard |= getCellmask(target_king_square);
+                new_white_bitboard &= ~getCellmask(curr_rook_square);
+                new_white_bitboard |= getCellmask(target_rook_square);
+            }
+            else {
+                new_black_bitboard &= ~getCellmask(curr_king_square);
+                new_black_bitboard |= getCellmask(target_king_square);
+                new_black_bitboard &= ~getCellmask(curr_rook_square);
+                new_black_bitboard |= getCellmask(target_rook_square);
+            }
+
+            uint64_t new_not_moved_bitboard = not_moved_bitboard;
+            new_not_moved_bitboard &= ~getCellmask(curr_king_square);
+            new_not_moved_bitboard &= ~getCellmask(curr_rook_square);
+
+            return Board(new_pieces, new_bitboards, new_black_bitboard, new_white_bitboard, new_not_moved_bitboard, 
+                !is_white_turn, new_white_king_pos, new_black_king_pos);
+        }
+
+        // for other special moves. to be added later
+        else { 
+            return Board(STARTING_BOARD);
         }
     }
 
@@ -520,13 +578,17 @@ public:
 
     // returns vector of possible MoveResults after a legal move from a piece on 'square'
     vector<MoveResult> possibleMovesFromSquare(int square) const {
+        cout.flush();
         vector<MoveResult> possible_moves;
         int piece = board.pieces[square];
         if (isEmpty(piece) || (isWhite(piece) != board.is_white_turn)) return possible_moves;
 
+        // basic moves
+
         uint64_t move_mask = 0;
         uint64_t friendly_mask = board.is_white_turn ? board.white_bitboard : board.black_bitboard;
         uint64_t enemy_mask = board.is_white_turn ? board.black_bitboard : board.white_bitboard;
+        uint64_t occupied_mask = friendly_mask | enemy_mask;
 
         if (piece == WHITE_PAWN || piece == BLACK_PAWN) move_mask = pawnMoveMask(square, friendly_mask, enemy_mask, board.not_moved_bitboard, board.is_white_turn);
         if (piece == WHITE_KNIGHT || piece == BLACK_KNIGHT) move_mask = knightMoveMask(square, friendly_mask, enemy_mask);
@@ -542,9 +604,42 @@ public:
                 
                 int enemy_king_pos = new_board.is_white_turn ? new_board.black_king_pos : new_board.white_king_pos;
                 if (!new_board.isSquareSafe(enemy_king_pos, true)) continue;
-                
+
                 MoveResult move_result = MoveResult(new_board, move);
                 possible_moves.push_back(move_result);
+            }
+        }
+
+        // castling
+
+        if (piece == WHITE_KING || piece == BLACK_KING) {
+            int king_home_square = board.is_white_turn ? 60 : 4;
+            int kingside_rook_square = board.is_white_turn ? 63 : 7;
+            int queenside_rook_square = board.is_white_turn ? 56 : 0;
+            
+            if (board.not_moved_bitboard & getCellmask(king_home_square)) { // king loses castling rights if moved
+
+                if (board.not_moved_bitboard & getCellmask(kingside_rook_square)) { // kingside castling
+                    if (!(occupied_mask & (getCellmask(king_home_square + 1) | getCellmask(king_home_square + 2)))) {
+                        if (board.isSquareSafe(king_home_square) && board.isSquareSafe(king_home_square + 1) && board.isSquareSafe(king_home_square + 2)) {
+
+                            Move castling_move = Move(king_home_square, king_home_square + 2, board.pieces[king_home_square], board.pieces[king_home_square + 2], 1);
+                            MoveResult move_result = MoveResult(board.boardAfterMove(castling_move), castling_move);
+                            possible_moves.push_back(move_result);
+                        }
+                    }
+                }
+
+                if (board.not_moved_bitboard & getCellmask(queenside_rook_square)) { // queenside castling
+                    if (!(occupied_mask & (getCellmask(king_home_square - 1) | getCellmask(king_home_square - 2)))) {
+                        if (board.isSquareSafe(king_home_square) && board.isSquareSafe(king_home_square - 1) && board.isSquareSafe(king_home_square - 2)) {
+                            
+                            Move castling_move = Move(king_home_square, king_home_square - 2, board.pieces[king_home_square], board.pieces[king_home_square - 2], 2);
+                            MoveResult move_result = MoveResult(board.boardAfterMove(castling_move), castling_move);
+                            possible_moves.push_back(move_result);
+                        }
+                    }
+                }
             }
         }
 
@@ -638,6 +733,6 @@ int main() {
         else res.set_content("FAIL", "text/plain");
     });
 
-    cout << "Server running at http://localhost:8080\n";
+    cout << "Server running at http://localhost:8080" << endl;
     server.listen("0.0.0.0", 8080);
 }

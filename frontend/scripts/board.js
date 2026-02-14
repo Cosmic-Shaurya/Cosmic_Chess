@@ -1,6 +1,23 @@
 import element from "./utils.js";
 import { pieceToImageName } from "./notation.js";
 
+const sounds = {
+    move: new Audio("./frontend/sounds/move.mp3"),
+    capture: new Audio("./frontend/sounds/capture.mp3"),
+    castling: new Audio("./frontend/sounds/castling.mp3"),
+
+    playSound(sound) {
+        sound.currentTime = 0; // restart from beginning
+        sound.play();
+    }
+};
+
+for (let sound in sounds) {
+    sounds[sound].volume = 0.5;
+    sounds[sound].preload = "auto";
+    sounds[sound].load();
+}
+
 class BoardUI {
     constructor(board_elementId, server_url) {
 
@@ -107,7 +124,7 @@ class BoardUI {
                 }
             }
         }
-
+        
         return true;
     }
 
