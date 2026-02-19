@@ -8,14 +8,24 @@
   <meta name="author" content="Shaurya">
 
   <title> Cosmic Chess </title>
+  <link rel="stylesheet" href="frontend/styles/root.css">
   <link rel="stylesheet" href="frontend/styles/board.css">
   <link rel="stylesheet" href="frontend/styles/themes.css">
+  <link rel="stylesheet" href="frontend/styles/right_bar.css">
   <link rel="icon" href="frontend/images/favicon.webp">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Space+Grotesk:wght@300;400;500;600&display=swap" rel="stylesheet">
 </head>
 
 <body>
   <main class="root">
+    <div class="left-bar"></div>
     <div class="board" id="board"></div>
+    <div class="right-bar">
+      <div class="turn-alert" id="opponent-turn-alert"> Opponent's turn </div>
+      <div class="timer" id="opponent-timer"> 10:00 </div>
+      <div class="timer" id="your-timer"> 10:00 </div>
+      <div class="turn-alert" id="your-turn-alert"> Your turn </div>
+    </div>
   </main>
   
   <script src="frontend/scripts/board.js" type="module"></script>

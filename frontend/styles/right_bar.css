@@ -1,0 +1,30 @@
+.right-bar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    height: 100%;
+}
+
+.turn-alert {
+    font-size: 20px;
+    font-weight: bold;
+    background-color: #0B0F1A;
+    color: #b7d1c5;
+    padding: 10px 20px;
+    border-radius: 5px;
+    margin-bottom: 10px;
+    visibility: visible; /* this will actually be hidden by default ive left it visible for testing */
+    box-shadow: 0px 0px 10px black;
+}
+
+.timer {
+    background: rgba(20, 30, 50, 0.55);
+    border: 1px solid rgba(120, 170, 255, 0.25);
+    border-radius: 10px;
+    color: #dbe7ff;
+    font-weight: 600;
+    font-size: 20px;
+    text-align: center;
+    padding: 12px 30px;
+}

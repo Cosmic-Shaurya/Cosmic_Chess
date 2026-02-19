@@ -1,0 +1,11 @@
+.root {
+    display: grid;
+    grid-template-columns: 2fr 3fr 2fr;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    margin: none;
+    padding: 20px 0px;
+    box-sizing: border-box;
+    font-family: "Space Grotesk", sans-serif;
+}

@@ -1,7 +1,4 @@
 body {
-  display: flex;
-  justify-content: center;
-  align-items: center;  
   height: 100vh;
   background: rgb(40, 42, 45);
   margin: 0;

@@ -15,7 +15,6 @@ const sounds = {
 
 for (let sound in sounds) {
     if (sound instanceof Audio) {
-        sounds[sound].volume = 0.3;
         sounds[sound].preload = "auto";
         sounds[sound].load();
     }
@@ -31,7 +30,11 @@ class BoardUI {
 
         this.board_element = document.getElementById(board_elementId);
         this.server_url = server_url;
+
         this.board_json = "";
+        this.board_all_data_json = "";
+        this.last_move_json = "";
+        this.valid_moves_json = "";
 
         this.squares = [];
 
@@ -84,12 +87,18 @@ class BoardUI {
         this.squares[square_index].highlight_overlay.classList.remove(highlight);
     }
 
-    // fetch the board json from server
-    async getBoardJSON() {
+    // get starting board from server
+    async startGame() {
         try {
-            const res = await fetch(`${this.server_url}/board`);
-            const data = await res.json();
+            const res1 = await fetch(`${this.server_url}/start`);
+            const data = await res1.json();
             this.board_json = data;
+
+            const res2 = await fetch(`${this.server_url}/valid-moves`);
+            const data2 = await res2.json();
+            this.valid_moves_json = data2;
+
+            this.updateState();
         } 
         catch (err) {
             console.error("Failed to fetch board json:", err);
@@ -106,7 +115,7 @@ class BoardUI {
             this.freemove_squares = [];
             this.capture_squares = [];
 
-            this.board_json["moves"][this.selected_square].forEach((move_info) => {
+            this.valid_moves_json[this.selected_square].forEach((move_info) => {
                 if (move_info["is_capture"]) this.capture_squares.push(move_info["to"]);
                 else this.freemove_squares.push(move_info["to"]);
             })
@@ -118,9 +127,9 @@ class BoardUI {
                 this.addHighlightSquare(square, "capture");
             });
         }
-
+        
         // otherwise, 2 squares have now been selected, we can make a move
-        else {
+        else {  
             this.freemove_squares.forEach((square) => {
                 this.removeHighlightSquare(square, "freemove");
             });
@@ -129,7 +138,6 @@ class BoardUI {
             });
             
             let made_move = await this.sendMove(this.selected_square, square_index);
-
             if (made_move) {
                 this.removeHighlightSquare(this.previous_squares[0], "previous");
                 this.removeHighlightSquare(this.previous_squares[1], "previous");
@@ -139,6 +147,8 @@ class BoardUI {
 
                 this.addHighlightSquare(this.previous_squares[0], "previous");
                 this.addHighlightSquare(this.previous_squares[1], "previous");
+
+                this.updateState();
             }
 
             this.squares[this.selected_square].highlight_overlay.classList.remove("selected");
@@ -173,17 +183,18 @@ class BoardUI {
             return false;
         }
         else if (status === "SUCCESS") {    
-            await this.updateState();
+            const move_result_data = JSON.parse(text["move_result_data"]);
+            this.last_move_json = move_result_data["move"];
+            this.board_all_data_json = move_result_data["board"];
+            this.board_json = move_result_data["board"]["pieces"];
 
-            const move_data = JSON.parse(text["move_data"]);
-            const captured_piece = move_data["captured_piece"];
-            const move_type = move_data["move_type"];
-
-            console.log(move_data);
-
-            if (captured_piece !== "-") sounds.play("capture");
-            else if (move_type === 1 || move_type === 2) sounds.play("castling");
+            if (this.last_move_json["is_capture"]) sounds.play("capture");
+            else if (this.last_move_json["move_type"] === 1 || this.last_move_json["move_type"] === 2) sounds.play("castling");
             else sounds.play("move");
+
+            const res = await fetch(`${this.server_url}/valid-moves`);
+            const data = await res.json();
+            this.valid_moves_json = data;
 
             return true;
         }
@@ -194,14 +205,12 @@ class BoardUI {
     }
 
     // update internal board state and render
-    async updateState() {
-        await this.getBoardJSON();
-
+    updateState() {
         for (let i = 0; i < 64; i++) {
             let square = this.squares[i];
 
-            if (square.piece !== this.board_json["board"][i]) {
-                square.piece = this.board_json["board"][i];
+            if (square.piece !== this.board_json[i]) {
+                square.piece = this.board_json[i];
 
                 if (square.piece == "-") {
                     square.piece_img.style.display = "none";
@@ -221,4 +230,4 @@ class BoardUI {
 
 // create one instance of the board
 const boardUI = new BoardUI("board", "http://localhost:8080");
-boardUI.updateState();
+boardUI.startGame();

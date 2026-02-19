@@ -338,16 +338,6 @@ public:
          3 = pawn initial jump, 4 = en passant
         */
     }
-
-    string getMoveJSON() {
-        json message;
-        message["from"] = from;
-        message["to"] = to;
-        message["moving_piece"] = translateNumberToPiece(moving_piece);
-        message["captured_piece"] = translateNumberToPiece(captured_piece);
-        message["move_type"] = move_type;
-        return message.dump();
-    }
 };
 
 // the board struct contains all the information about the current position
@@ -627,6 +617,31 @@ public:
     MoveResult(const Board& b, const Move& m) 
         :board(b), move(m) {}
 
+    json getBoardJSON() {
+        json message;
+        message["pieces"] = json::array();
+        for (int i = 0; i < 64; i++) message["pieces"].push_back(translateNumberToPiece(board.pieces[i]));
+        int enemy_king_pos = board.is_white_turn ? board.black_king_pos : board.white_king_pos;
+        message["is_check"] = !board.isSquareSafe(enemy_king_pos);
+        return message;
+    }
+
+    json getMoveJSON() {
+        json message;
+        message["from"] = move.from;
+        message["to"] = move.to;
+        message["is_capture"] = move.captured_piece != EMPTY;
+        message["move_type"] = move.move_type;
+        return message;
+    }
+
+    json getResultJSON() {
+        json message;
+        message["board"] = getBoardJSON();
+        message["move"] = getMoveJSON();
+        return message;
+    }
+
     // move notation method and disambiguation to be added later
 };
 
@@ -776,7 +791,7 @@ public:
     }
     
     // return false if move is illegal. return json of move result if move is legal, else return empty string
-    string makeMove(int from, int to) { 
+    json makeMove(int from, int to) { 
         int key = encodeCoordinates(from, to);
 
         auto iterator = possible_moves.find(key);
@@ -786,49 +801,62 @@ public:
         board = move_result.board;
         regeneratePossibleMoves();
         
-        return move_result.move.getMoveJSON();
+        return move_result.getResultJSON();
+    }
+    
+    vector<MoveResult> getAllMoves() {
+        vector<MoveResult> move_results;
+        for (auto iterator = possible_moves.begin(); iterator != possible_moves.end(); iterator++) {
+            move_results.push_back(iterator->second);
+        }
+        return move_results;
     }
 
-    // get all details of current position as json
-    string getBoardJSON() {
-        json message;
-        
-        vector<string> board_data;
-        for (int i = 0; i < 64; i++) {
-            board_data.push_back(translateNumberToPiece(board.pieces[i]));
-        }
-        message["board"] = board_data;
-
-        vector<vector<json>> possible_moves_data(64);
-        for (auto& [_, move_result] : possible_moves) {
-            json json_info;
-            json_info["to"] = move_result.move.to;
-            json_info["is_capture"] = (move_result.move.captured_piece != EMPTY);
-            possible_moves_data[move_result.move.from].push_back(json_info);
-        }
-        message["moves"] = possible_moves_data;
-
-        return message.dump();
+    const Board& getBoard() const {
+        return board;
     }
 };
 
 // --------------------- SERVER HOSTING AND CLIENT INTERACTION ---------------------
 
-int main() {
+class GameManager {
+public:
+    Game game;
     Server server;
-    Game game;   
 
-    // provide board state as a string
-    server.Get("/board", [&game](const Request&, Response& res) {
+    GameManager(int port) {
+        server.Get("/start", [this](const Request&, Response& res) {prepareStartResponse(res);});
+        server.Get("/valid-moves", [this](const Request&, Response& res) {prepareMovesResponse(res);});
+        server.Post("/move", [this](const Request& req, Response& res) {makeMoveAndPrepareResponse(res, req);});
+        cout << "Server running at http://localhost:" << port << endl;
+        server.listen("0.0.0.0", port);
+    }
+
+    // initialize the game and send starting board to client
+    void prepareStartResponse(Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        json message;
+        for (int i = 0; i < 64; i++) {
+            message[i] = translateNumberToPiece(game.getBoard().pieces[i]);
+        }
+        res.set_content(message.dump(), "application/json");
+    }
+
+    // provide possible moves
+    void prepareMovesResponse(Response& res) {
         res.set_header("Access-Control-Allow-Origin", "*");
 
-        // string format: each square is represented by a character, all seperated by /
-        string message = game.getBoardJSON();
-        res.set_content(message, "application/json");
-    });
+        vector<MoveResult> move_results = game.getAllMoves();
 
-    // respond to move requests
-    server.Post("/move", [&game](const Request& req, Response& res) {
+        json message = json::array();
+        for (int i = 0; i < 64; i++) message.push_back(json::array());
+        for (MoveResult move_result : move_results) message[move_result.move.from].push_back(move_result.getMoveJSON());
+
+        res.set_content(message.dump(), "application/json");
+    }
+
+    // validate move requests and return move result if made. input format: from,to where from and to are both 2 digits
+    void makeMoveAndPrepareResponse(Response& res, Request req) {
         res.set_header("Access-Control-Allow-Origin", "*");
 
         string status;
@@ -848,20 +876,22 @@ int main() {
             }
 
             else {
-                string move_data = game.makeMove(from, to); // returns false if move is illegal
-                if (move_data == "") status = "ILLEGAL";
+                json move_result_data = game.makeMove(from, to); // returns false if move is illegal
+                if (move_result_data == "") status = "ILLEGAL";
                 else {
                     status = "SUCCESS";
-                    message["move_data"] = move_data;
+                    message["move_result_data"] = move_result_data.dump();
                 }
             }
         }
 
         message["status"] = status;
-        if (status != "SUCCESS") message["move_data"] = "";
+        if (status != "SUCCESS") message["move_result_data"] = "";
         res.set_content(message.dump(), "application/json");
-    });
+    };
+};
 
-    cout << "Server running at http://localhost:8080" << endl;
-    server.listen("0.0.0.0", 8080);
+int main() {
+    GameManager game_manager(8080);
+    return 0;
 }

@@ -1,7 +1,11 @@
 .board {
     display: grid;
-    grid-template-columns: repeat(8, 90px);
-    grid-template-rows: repeat(8, 90px);
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    justify-content: center;
+    align-items: center;
+    height: 100%;
+    aspect-ratio: 1/1;
 }
 
 .board__square {
