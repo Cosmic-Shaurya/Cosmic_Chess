@@ -2,15 +2,17 @@
 #include <vector>
 #include <unordered_map>
 #include "json.hpp"
-#include "httplib.h"
 
 using json = nlohmann::json;
-using namespace httplib;
 using namespace std;
 
 // --------------------- CONSTANTS ---------------------
 
-/* piece convention is described below, changing it may result in some problems */
+/*
+ piece convention is described below
+black must be 0-5 and white must be 6-11
+if you want to change this, change isWhite and isBlack functions as well
+*/
 
 #define BLACK_PAWN 0
 #define BLACK_KNIGHT 1
@@ -27,6 +29,15 @@ using namespace std;
 #define WHITE_KING 11
 
 #define EMPTY 12
+
+// convention for move types is described below
+
+#define NORMAL_MOVE 0
+#define KINGSIDE_CASTLING 1
+#define QUEENSIDE_CASTLING 2
+#define PAWN_JUMP 3
+#define EN_PASSANT 4
+#define PROMOTION 5
 
 const char STARTING_BOARD[64] = {
     'r','n','b','q','k','b','n','r',
@@ -84,8 +95,6 @@ string translateNumberToPiece(int i) {
 
 // get bitboard mask for a given square
 uint64_t getCellmask(int square) {
-    assert(square >= 0);
-    assert(square < 64);
     uint64_t bit = 1;
     return bit << square;
 }
@@ -114,20 +123,6 @@ bool isBlack(int i) {
 // check if given piece corresponds to an empty space
 bool isEmpty(int i) {
     return i == EMPTY;
-}
-
-// print bitboard
-void printBitboard(uint64_t bitboard) {
-    for (int j = 0; j < 8; j++) {
-        for (int i = 0; i < 8; i++) {
-            if (bitboard & getCellmask(i, j)) {
-                cout << "1 ";
-            } else {
-                cout << "0 ";
-            }
-        }
-        cout << endl;
-    }    
 }
 
 // --------------------- MOVE MASK GENERATORS ---------------------
@@ -332,11 +327,6 @@ public:
         this->moving_piece = moving_piece;
         this->captured_piece = captured_piece;
         this->move_type = move_type; 
-        /*
-         0 = normal move
-         1 = kingside castling, 2 = queenside castling
-         3 = pawn initial jump, 4 = en passant
-        */
     }
 };
 
@@ -415,7 +405,7 @@ public:
     // creates a new board derived from this one based on a move (essentially an update in position)
     Board boardAfterMove(Move move) const {
         // normal moves
-        if (move.move_type == 0 || move.move_type == 3) {
+        if (move.move_type == NORMAL_MOVE || move.move_type == PAWN_JUMP) {
             // pieces
             int new_pieces[64];
             for (int i = 0; i < 64; i++) new_pieces[i] = pieces[i];
@@ -465,7 +455,7 @@ public:
             new_not_moved_bitboard &= ~getCellmask(move.to);
 
             int new_en_passant_square;
-            if (move.move_type == 3) {
+            if (move.move_type == PAWN_JUMP) {
                 if (is_white_turn) new_en_passant_square = move.to + 8;
                 else new_en_passant_square = move.to - 8;
             }
@@ -478,12 +468,12 @@ public:
         }
 
         // castling
-        else if (move.move_type == 1 || move.move_type == 2) {
+        else if (move.move_type == KINGSIDE_CASTLING || move.move_type == QUEENSIDE_CASTLING) {
             int curr_king_square = is_white_turn ? white_king_pos : black_king_pos;
             int target_king_square = move.to;
 
-            int curr_rook_square = (move.move_type == 1) ? curr_king_square + 3 : curr_king_square - 4;
-            int target_rook_square = (move.move_type == 1) ? target_king_square - 1 : target_king_square + 1;
+            int curr_rook_square = (move.move_type == KINGSIDE_CASTLING) ? curr_king_square + 3 : curr_king_square - 4;
+            int target_rook_square = (move.move_type == KINGSIDE_CASTLING) ? target_king_square - 1 : target_king_square + 1;
 
             int new_pieces[64];
             for (int i = 0; i < 64; i++) new_pieces[i] = pieces[i];
@@ -538,7 +528,7 @@ public:
 
         // en passant
 
-        else if (move.move_type == 4) {
+        else if (move.move_type == EN_PASSANT) {
             int killed_pawn_square = move.to + (is_white_turn ? 8 : -8);
 
             int new_pieces[64];
@@ -577,8 +567,12 @@ public:
             return Board(new_pieces, new_bitboards, new_black_bitboard, new_white_bitboard, new_not_moved_bitboard, 
                 !is_white_turn, new_white_king_pos, new_black_king_pos, new_en_passant_square);
         }
+        
+        else if (move.move_type == PROMOTION) {
+            // to be added later
+            return Board(STARTING_BOARD);
+        }
 
-        // to be added later
         else { 
             return Board(STARTING_BOARD);
         }
@@ -816,82 +810,3 @@ public:
         return board;
     }
 };
-
-// --------------------- SERVER HOSTING AND CLIENT INTERACTION ---------------------
-
-class GameManager {
-public:
-    Game game;
-    Server server;
-
-    GameManager(int port) {
-        server.Get("/start", [this](const Request&, Response& res) {prepareStartResponse(res);});
-        server.Get("/valid-moves", [this](const Request&, Response& res) {prepareMovesResponse(res);});
-        server.Post("/move", [this](const Request& req, Response& res) {makeMoveAndPrepareResponse(res, req);});
-        cout << "Server running at http://localhost:" << port << endl;
-        server.listen("0.0.0.0", port);
-    }
-
-    // initialize the game and send starting board to client
-    void prepareStartResponse(Response& res) {
-        res.set_header("Access-Control-Allow-Origin", "*");
-        json message;
-        for (int i = 0; i < 64; i++) {
-            message[i] = translateNumberToPiece(game.getBoard().pieces[i]);
-        }
-        res.set_content(message.dump(), "application/json");
-    }
-
-    // provide possible moves
-    void prepareMovesResponse(Response& res) {
-        res.set_header("Access-Control-Allow-Origin", "*");
-
-        vector<MoveResult> move_results = game.getAllMoves();
-
-        json message = json::array();
-        for (int i = 0; i < 64; i++) message.push_back(json::array());
-        for (MoveResult move_result : move_results) message[move_result.move.from].push_back(move_result.getMoveJSON());
-
-        res.set_content(message.dump(), "application/json");
-    }
-
-    // validate move requests and return move result if made. input format: from,to where from and to are both 2 digits
-    void makeMoveAndPrepareResponse(Response& res, Request req) {
-        res.set_header("Access-Control-Allow-Origin", "*");
-
-        string status;
-        json message;
-
-        // message format: from,to where from and to are 2 digit numbers
-        if ((req.body.size() != 5 || req.body[2] != ',' || !isdigit(req.body[0]) || !isdigit(req.body[1]) || !isdigit(req.body[3]) || !isdigit(req.body[4]))) {
-            status = "ERROR"; // format is incorrect. return error
-        }
-        
-        else {
-            int from = stoi(req.body.substr(0, 2));
-            int to = stoi(req.body.substr(3, 2));
-
-            if (from < 0 || from > 63 || to < 0 || to > 63) {
-                status = "ERROR"; // coordinates are out of bounds. return error
-            }
-
-            else {
-                json move_result_data = game.makeMove(from, to); // returns false if move is illegal
-                if (move_result_data == "") status = "ILLEGAL";
-                else {
-                    status = "SUCCESS";
-                    message["move_result_data"] = move_result_data.dump();
-                }
-            }
-        }
-
-        message["status"] = status;
-        if (status != "SUCCESS") message["move_result_data"] = "";
-        res.set_content(message.dump(), "application/json");
-    };
-};
-
-int main() {
-    GameManager game_manager(8080);
-    return 0;
-}
