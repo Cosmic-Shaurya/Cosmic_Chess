@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented here.
 
+## [0.2.0] - 2026-08-23
+### Reworked
+- Directive of project has shifted, reworking a lot of files
+- Added a cli version of the game, useful for working without a frontend
+
 ## [0.1.4] - 2026-02-14
 ### Added
 - Sound effects
