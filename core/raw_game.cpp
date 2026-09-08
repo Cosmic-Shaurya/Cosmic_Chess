@@ -1,16 +1,10 @@
 #include "game.hpp"
 
-class CLI_Game : public Game {
+class Raw_Game : public Game {
 public:
     void displayBoard() {
-        cout << "      a    b    c    d    e    f    g    h" << endl;
-        cout << "   ==========================================" << endl;
-        for (int i = 0; i < 8; i++) {
-            cout << 8 - i << "  || ";
-            for (int j = 0; j < 8; j++) {
-                cout << translateNumberToPiece(board.pieces[i*8 + j]) << " || ";
-            }
-            cout << endl << "   ==========================================" << endl;
+        for (int i = 0; i < 64; i++) {
+            cout << translateNumberToPiece(board.pieces[i]) << " ";
         }
         cout << endl;
     }
@@ -29,25 +23,25 @@ public:
     bool inputMove() {
         string from_str, to_str;
 
-        cout << "From: ";
         cin >> from_str;
         if (!valid_square(from_str)) {
-            cout << "Invalid square" << endl;
+            cout << "";
             return false;
         }
 
-        cout << "To: ";
         cin >> to_str;
         if (!valid_square(to_str)) {
-            cout << "Invalid square" << endl;
+            cout << "";
             return false;
         }
 
         string s = makeMove(notation_to_square(from_str), notation_to_square(to_str)).dump();
-        if (s == "") {
-            cout << "Illegal move" << endl;
+        if (s == "\"\"") {
+            cout << "";
             return false;
         }
+
+        cout << s;
 
         return true;
     }
@@ -63,7 +57,7 @@ public:
 };
 
 int main() {
-    CLI_Game game;
+    Raw_Game game;
     game.run();
     return 0;
 }

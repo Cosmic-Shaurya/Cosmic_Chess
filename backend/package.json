@@ -1,0 +1,14 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "Server handles requests from frontend by using the core.",
+  "main": "index.js",
+  "scripts": {
+    "test": "test"
+  },
+  "author": "Shaurya Sinha",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}

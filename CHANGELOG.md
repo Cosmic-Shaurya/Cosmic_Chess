@@ -6,6 +6,7 @@ All notable changes to this project will be documented here.
 ### Reworked
 - Directive of project has shifted, reworking a lot of files
 - Added a cli version of the game, useful for working without a frontend
+- frontend dysfunctional for now
 
 ## [0.1.4] - 2026-02-14
 ### Added

@@ -1,0 +1,5 @@
+#Node
+backend/node_modules/
+
+#C++ compiled executables
+core/executables/
